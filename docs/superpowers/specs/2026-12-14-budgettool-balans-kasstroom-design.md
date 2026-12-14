@@ -1,6 +1,6 @@
 # Budgettool: balans en kasstroom per maand (groep) — ontwerp
 
-Datum: 14 december 2026 · Status: ter goedkeuring · Prototype: `budgettool/app/` (versie 5.4)
+Datum: 14 december 2026 · Status: ter goedkeuring (na review door een bouwer, vragen verwerkt) · Prototype: `budgettool/app/` (versie 5.4)
 
 ## 1. Doel en waarom
 
@@ -248,7 +248,17 @@ Elke kaart volgt het patroon van de bestaande invoerschermen:
   - die wijkt dus licht af van de echte stand;
   - het hele jaar is budget.
 - **Actual 2026:** het scherm toont alleen de eindbalans per 31-12-2026, met de melding dat de kasstroom 2026 en de maandbalansen 2026 niet in het prototype zitten.
-- **Nieuwe versies** (zelf aangemaakt, kopie van een versie) nemen de invoer van de kaarten, de verkopen en de beginbalans van de bron over, net als de andere onderdelen.
+- **Nieuwe versie in hetzelfde jaar** (een kopie, bijvoorbeeld FC2 uit FC1): neemt de invoer van de kaarten, de verkopen en de beginbalans van de bron over, net als de andere onderdelen.
+  - Uitzondering: komt de kopie van Budget, dan is de beginbalans de **actual** stand per 31-12-2026 (uit de administratie). Dat volgt de bestaande werking, waarin de kasbeginstand van een forecast uit de actuals komt (`syncAct`). Anders zou elke actualmaand een kasverschil tonen.
+- **Budget voor het volgende jaar** (gecombineerde ronde, `addPair` → `nextYear`) — *keuze van de ontwerper*:
+  - De beginbalans is de **berekende eindbalans per 31-12** van de bronforecast. Zo is ook Budget 2027 ontstaan uit FC3 2026.
+  - De scheepsboekwaarden per 1 januari rollen mee: boekwaarde min scheepsafschrijving van het jaar. Verkochte schepen vallen weg, en de dokboekwaarden rollen al mee in `nextYear`.
+  - De toewijzing van Fleet sluit daardoor weer aan.
+  - Verkopen beginnen leeg.
+  - Aflossingen worden per maand overgenomen; het schema loopt door, begrensd door de leningstand.
+  - Nieuwe leningen, vlootinvesteringen, dividend en overige mutaties beginnen leeg.
+  - De werkkapitaalstanden beginnen leeg, dus geldt het voorstel.
+  - Restricted cash, contingency reserve en het minimum worden overgenomen.
 
 ### 6.7 Actualmaanden
 
@@ -258,7 +268,18 @@ Elke kaart volgt het patroon van de bestaande invoerschermen:
   - dividend;
   - en zo verder.
 - Daarnaast is per actualmaand de **kas volgens de administratie** opgeslagen. De check en de kaart Uitgangspunten vergelijken die met de berekende kas.
-- Een verschil wordt getoond als "Niet verklaard kasverschil", niet weggewerkt. In de fictieve data is het verschil 0.
+- Een verschil wordt getoond als "Niet verklaard kasverschil", niet weggewerkt.
+- **Actuals opnieuw laden** (`reloadAct`, de nagekomen boekingen in `LATE`) — *keuze van de ontwerper*:
+  - Elke nagekomen boeking krijgt een tegenboeking op de balans, zoals in een echte administratie:
+    - kosten (reparatie, havengeld, licenties, auditfactuur) → Trade payables;
+    - de creditnota op opbrengsten → Other receivables;
+    - de herwaardering van de EUR-rekening → Cash at bank.
+  - De kas volgens de administratie bevat die herwaardering al, want de bank kent geen "nagekomen" boeking.
+  - Gevolg:
+    - Vóór het herladen toont de check in maart een niet verklaard kasverschil van 3.100, met de verwijzing "laad de actuals opnieuw".
+    - Na het herladen is het verschil 0.
+    - Alle andere nagekomen boekingen laten de kas ongemoeid.
+  - Dit laat de controle eerlijk zien, in lijn met het anti-doel.
 
 ### 6.8 Boekresultaat Kluut (W&V blijft gelijk)
 
@@ -371,6 +392,10 @@ Fictieve invoer:
 - Grafieken met tabelweergave.
 - De opslagsleutel blijft `bt-proto-3`. Bestaande opgeslagen invoer zonder balansgegevens laadt gewoon; de seed vult de nieuwe velden aan.
 - Alle bestaande tests blijven slagen. Waar verwachtingen over de kasstroom per kwartaal wijzigen, worden ze bewust aangepast en in de release notes genoemd.
+- **Eerste stap van de bouw:**
+  - De bestaande Playwright-tests en screenshotscripts gaan naar `budgettool/tests/`. Ze staan nu alleen in de werkmap van de sessie.
+  - De paden worden relatief (`budgettool/app/`, lokale lettertypen en bibliotheken via een eigen `fontroute`).
+  - De reeks draait eerst groen op 5.4. Dat is de basislijn waartegen "netto resultaat ongewijzigd" en "niets kapot" worden gecontroleerd.
 - Publicatie op het bestaande artifact. De broncode komt ook in `budgettool/app/` in de repository.
 
 ## 8. Aan de bouwer gelaten
@@ -379,6 +404,13 @@ Fictieve invoer:
 - De indeling van `data.js` (bijvoorbeeld een functie `bal(ver)` die maandrijen met balans en kasstroom geeft, met `cash(ver)` als kwartaalsom voor bestaande aanroepen) en de verdeling over de bestanden.
 - De exacte opmaak van de kaarten, binnen de bestaande stijl. Schermafbeeldingen op 400, 720, 1100 en 1440 px, licht en donker.
 - De teksten van uitleg, begrippen (onder meer werkkapitaal, vrije kas, contingency reserve, netto schuld) en release notes. Het versienummer wordt 5.5.
+- Het omzetten van eerder opgeslagen invoer waarin de 160.000 nog bij other income staat, zodat die niet dubbel telt.
+- De vlootperiode waarnaar een schip teruggaat als de verkoop verdwijnt of verschuift: de oorspronkelijke vlootplanning (`fleetOf`).
+- Vergrendeling tussen onderdelen als een verkoop de vloot van een business verandert. Dit volgt Dokkingen, dat dat nu ook zonder vergrendeling doet.
+- Hoe scenario's doorwerken in het werkkapitaal.
+- Vergelijken met Actual 2026: alleen op 31-12-2026, elders "–".
+- De status van het nieuwe onderdeel in bestaande versies en rondes.
+- Een negatieve dokboekwaarde van Kluut op de verkoopdatum in Budget (doordat daar de dokboekwaarde in de scheepsboekwaarde zit) is toegestaan. De verkoop toont één boekwaarde.
 - De testindeling, met minstens deze invarianten:
   - de balans sluit elke maand in FC1 en Budget;
   - kas uit de kasstroom = kas op de balans;
