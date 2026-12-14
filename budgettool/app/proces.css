@@ -1,0 +1,169 @@
+/* Proces & checklist, checks, status & verschillen */
+
+/* Zes fases in de strook (ronde en proces); na app.css, dus deze regels winnen */
+.phases.ph6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.phases .pp{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.phases div.on .pp{color:var(--navmut)}
+@media (max-width:1100px){.phases.ph6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:520px){.phases.ph6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Rondekiezer: gecombineerde ronde */
+.rsw .rpills{display:flex;flex-wrap:wrap;gap:4px}
+
+/* Checklist per fase */
+.pph{border:1px solid var(--line);border-radius:7px;margin-top:8px;background:var(--card)}
+.pph.cur{border-color:var(--blue)}
+.pph>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6.5px;padding:9px 11px;cursor:pointer;list-style:none;border-radius:7px}
+.pph>summary::-webkit-details-marker{display:none}
+.pph>summary::before{content:'▸';color:var(--muted);margin-right:2px}
+.pph[open]>summary::before{content:'▾'}
+.pph>summary:hover{background:var(--soft)}
+.pph>summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pph .pphn{flex:1 1 auto;min-width:0}
+.pph .pphs{display:flex;flex-wrap:wrap;gap:4px}
+.psteps{list-style:none;margin:0;padding:0 8px 8px;display:grid;gap:6px}
+.pstep{display:flex;gap:9.5px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.pstep b{display:block;font-weight:600}
+.pstep .note{display:block}
+.pstep .grow{flex:1 1 auto;min-width:0}
+.pstep.done{background:var(--soft)}
+.pstep.done b{color:var(--muted)}
+.pstep.late{border-left:3px solid var(--err)}
+.ptick{flex:none;display:grid;place-items:center;width:26px;min-height:26px}
+.ptick input{width:19px;height:19px;margin:0;accent-color:var(--navy);cursor:pointer}
+.ptick input:disabled{cursor:not-allowed}
+:root[data-theme=dark] .ptick input{accent-color:var(--acc)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ptick input{accent-color:var(--acc)}}
+.pchk{display:flex;gap:6px;align-items:flex-start;margin-top:4px;font-size:13px}
+.pchk .pi,.pbox .pi{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--soft);color:var(--muted)}
+.pchk.ok .pi,.pbox.ok .pi{background:var(--ok-soft);color:var(--ok)}
+.pchk.warn .pi,.pbox.warn .pi{background:var(--warn-soft);color:var(--warn)}
+.pchk.warn{color:var(--ink)}
+.pchk.na,.pchk.ok{color:var(--muted)}
+.pchk.none{display:block}
+.plink{display:inline;padding:0;border:0;background:none;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer}
+.plink:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pnote{display:block;margin-top:5px;padding:6px 9px;border-left:3px solid var(--blue);background:var(--soft);border-radius:0 5px 5px 0;font-size:13.5px;overflow-wrap:anywhere}
+@media (max-width:520px){.pstep{flex-wrap:wrap}.pstep .grow{flex:1 1 calc(100% - 40px)}.pstep>.btn{margin-left:36px}}
+
+/* Team en overleggen */
+.ptm td,.ptm th,.pmt td{vertical-align:top}
+table.wrap td.pacts{white-space:nowrap}
+.pacts .btn{margin:1px 0}
+.pnotes{max-width:320px;overflow-wrap:anywhere}
+.ptop{min-width:150px}
+.pmt tr.past td{color:var(--muted)}
+.pfile{overflow-wrap:anywhere;max-width:220px}
+
+/* Herinnering (e-mailconcept) */
+.pmail{display:grid;gap:5px;padding:9.5px 11px;border:1px solid var(--line);border-radius:6px;background:var(--soft);font-size:14px}
+.pmail .pmto,.pmail .pmsubj{overflow-wrap:anywhere}
+.pmail textarea{font-family:var(--txt);font-size:14px;line-height:1.4;background:var(--card)}
+
+/* Dialoogvelden die app.css niet stijlt */
+#dlgf input[type=time],#dlgf input[type=email]{height:38px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font-size:15px;width:100%}
+.fgrid .span2{grid-column:1/-1}
+
+/* Checks */
+.pbox{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:9px 11px;border-radius:6px;font-size:14px;background:var(--soft)}
+.pbox.ok{background:var(--ok-soft)}
+.pbox.warn{background:var(--warn-soft)}
+.ckh{font-size:14.5px;font-weight:600;margin:14px 0 6px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ckm tr.tot th,.ckm tr.tot td{font-weight:600;background:var(--tot);border-top:1px solid var(--line)}
+.ckitems{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13.5px}
+.ckitems li{overflow-wrap:anywhere}
+.ckl li .btn{flex:none}
+.ckl li .note{display:block}
+/* Checks: sprongen naar de delen, soorten per onderdeel (knoppen die de lijst filteren), dagen per maand */
+.cknav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.cknav .btn .pill{margin-left:2px}
+.ckcats{display:flex;flex-wrap:wrap;gap:4px}
+.ckcat{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;border:1px solid transparent;font:inherit;font-size:12.5px;line-height:1.5;cursor:pointer;text-align:left}
+.ckcat.err{background:var(--err-soft);color:var(--err)}
+.ckcat.warn{background:var(--warn-soft);color:var(--warn)}
+.ckcat:hover{border-color:currentColor}
+.ckcat:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.cku tr.sel th,.cku tr.sel td{background:var(--soft)}
+.ckf{margin-top:14px}
+.ckgaps{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px;vertical-align:middle}
+.ckgap{padding:1px 7px;border-radius:5px;font-size:12px;font-weight:600;background:var(--err-soft);color:var(--err);white-space:nowrap}
+.ckmore{margin:6px 0 0 33px}
+
+/* Status & verschillen */
+.sdo tr.sel th,.sdo tr.sel td{background:var(--soft)}
+.sdgrid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:16px;align-items:start}
+@media (max-width:1100px){.sdgrid{grid-template-columns:minmax(0,1fr)}}
+.stl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.stl li{display:flex;flex-wrap:wrap;gap:6px 9px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line);border-left:3px solid var(--line);border-radius:6px}
+.stl li.from,.stl li.to{border-left-color:var(--blue)}
+.stl li .grow{flex:1 1 140px;min-width:0}
+.stl li b{display:block}
+.stl li .note{display:block;overflow-wrap:anywhere}
+.stl .sk{flex:none;min-width:74px;padding:2px 7px;border-radius:5px;font-size:12px;font-weight:600;background:var(--soft);color:var(--muted);text-align:center}
+.stl .sk.nu{background:var(--blue-soft);color:var(--blue)}
+.stl .sk.indiening{background:var(--ok-soft);color:var(--ok)}
+.stl .sk.herstel,.stl .sk.excel{background:var(--warn-soft);color:var(--warn)}
+.stl .acts{flex:1 1 100%;justify-content:flex-end}
+.selrow{display:flex;flex-wrap:wrap;gap:8px 14px;margin-bottom:8px}
+.selrow label{display:grid;gap:3px;min-width:0;flex:1 1 220px}
+.selrow select{width:100%;min-width:0}
+.sdt td,.sdt th{vertical-align:top}
+.sdt tr.kid th{padding-left:34px;font-weight:400;color:var(--muted)}
+.sdt tr.kid td{color:var(--muted)}
+.sx{display:inline-grid;place-items:center;width:24px;height:24px;margin-right:2px;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--ink);cursor:pointer;vertical-align:middle}
+.sx:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+/* Tekstregels (dokregel of activum toegevoegd of verwijderd, andere soort dokking): geen bedrag, tekst mag afbreken */
+.sxs{display:inline-block;width:24px;margin-right:2px;vertical-align:middle}
+.sdt tr.sdtxt th,.sdt tr.sdtxt td{background:var(--soft)}
+.sdt td.sdtx{white-space:normal;min-width:200px;overflow-wrap:anywhere}
+.sdt td.sdtx .sdto{color:var(--muted)}
+.sdt tbody th{white-space:normal;min-width:190px}
+.sdo td.sdn{min-width:110px}
+.sdo .sdtn{color:var(--ink)}
+.sdo .sdu{text-align:left}
+.srl{margin:6px 0 10px;padding-left:20px;display:grid;gap:3px}
+/* Vaste bedragen: "berekend" is geen getal; groepen per schip (of kostenplaats, dokregel) met een kopregel */
+.sdcalc{font-style:italic;color:var(--muted)}
+.sdt td .sdrun{display:block}
+.sdt tr.sdov td.sdtx b{font-weight:600}
+.sdtools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+.sdtools .note{flex:1 1 140px}
+.sdt tr.sdg th{background:var(--soft);font-weight:400;white-space:normal;border-top:1px solid var(--line)}
+.sdt tr.sdg th b{font-weight:600}
+.sdt.sdgrp tbody tr:not(.sdg):not(.kid) th{padding-left:34px}
+.sdt.sdgrp tr.kid th{padding-left:62px}
+
+/* Brede tabellen scrollen in .scroll in plaats van kolommen samen te persen */
+table.ptm{min-width:880px}
+table.ptm td:nth-child(4){min-width:300px}
+table.pmt td:nth-child(2),table.pmt td:nth-child(3){white-space:nowrap}
+table.pmt td.pnotes{min-width:220px}
+table.pmt{min-width:980px}
+table.ckt{min-width:820px}
+table.ckm{min-width:600px}
+table.cku{min-width:640px}
+table.cku td:last-child{min-width:240px}
+table.ckx{min-width:880px}
+table.sdt{min-width:560px}
+
+/* Beheer › Structuur: entiteiten met hun kostenplaatsen, dokkingen en overige activa */
+.stent tr.eh th{background:var(--soft);font-weight:600;white-space:normal}
+.stent tr.eh .note{font-weight:400}
+.stent tr.cc th{padding-left:22px;font-weight:400}
+table.stent{min-width:0;width:100%}
+.stent tr.cc th,.stent td{white-space:normal}
+table.stmap{min-width:560px}
+/* Beheer › Structuur: vloot per business (inklapbaar) */
+.stfl .scroll{padding:0 8px 8px}
+table.stves{min-width:0;width:100%}
+.stves td,.stves th{white-space:normal}
+table.stmap td:nth-child(3){white-space:nowrap}
+/* Status & verschillen op een smal scherm: eenheid en aantal maanden weg, zodat de tabel zonder scrollen past */
+@media (max-width:600px){
+  .sdt .sdcu,.sdt .sdcn{display:none}
+  table.sdt{min-width:0;width:100%}
+  .sdt tbody th{min-width:140px}
+  .sdt.sdgrp tbody tr:not(.sdg):not(.kid) th{padding-left:12px}
+  .sdt.sdgrp tr.kid th,.sdt tr.kid th{padding-left:26px}
+  .sdt td.sdtx{min-width:120px}
+}

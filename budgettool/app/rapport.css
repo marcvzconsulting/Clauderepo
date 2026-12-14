@@ -1,0 +1,187 @@
+/* rapport.css: rapportages, analyses, verkenner, scheeps- en kostenplaatsanalyse */
+
+/* tabellen: eerste kolom blijft staan bij horizontaal scrollen */
+.rp .scroll>table th:first-child,.rp .scroll>table td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
+.rp .scroll>table tr.tot th:first-child,.rp .scroll>table tr.tot2 th:first-child{background:var(--tot)}
+.rp .scroll>table thead th:first-child{z-index:2}
+.rp .scroll>table th:first-child{box-shadow:inset -1px 0 0 var(--line)}
+.rp .heat th:first-child{background:var(--card)}
+
+/* knoppen die eruitzien als tekst */
+.lnk{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.lnk:hover{text-decoration-color:currentColor}
+.dl{border:0;background:none;padding:2px 3px;margin:-2px -3px;font:inherit;color:inherit;cursor:pointer;border-radius:4px;text-decoration:underline dotted;text-underline-offset:3px;font-variant-numeric:tabular-nums}
+.dl:hover,.dl:focus-visible{background:var(--soft)}
+
+/* kruimelpad */
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6.5px;margin:0 0 9.5px;font-size:13px;color:var(--muted)}
+.crumbs b{color:var(--ink);font-weight:600}
+.drill .crumbs{margin:0 0 3px}
+
+/* uitsplitsing */
+.drill{border-left:4px solid var(--blue);box-shadow:0 6px 20px rgb(0 0 0/.06)}
+.drill h2:focus{outline:none}
+.drt td.acts2{white-space:nowrap;text-align:left}
+.drt td.acts2 .btn+.btn{margin-left:5px}
+.drt tr.click:hover th,.drt tr.click:hover td{background:var(--soft)}
+
+/* toelichting bij rapportcijfers */
+.cmk{display:inline-block;width:8px;height:8px;margin-left:5px;border-radius:50%;background:var(--blue);vertical-align:1px;cursor:help}
+.cmb{display:inline-grid;place-items:center;width:24px;height:22px;border:1px solid transparent;border-radius:4px;background:none;color:var(--muted);cursor:pointer;padding:0}
+.cmb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.cmb:hover,.cmb:focus-visible{border-color:var(--line);color:var(--ink)}
+.cmb[aria-pressed=true]{color:var(--blue)}.cmb[aria-pressed=true] svg{fill:var(--blue-soft)}
+td.ccm,th.ccm{width:36px;padding-left:2px;padding-right:2px;text-align:center}
+.cmt{margin:5px 0 0;font-size:14px}
+.cmt .cmk{margin:0 5px 0 0}
+
+/* W&V: kolommen die op smallere schermen wegvallen; Δ blijft altijd staan */
+@media (max-width:1180px){.rp .cbar{display:none}}
+@media (max-width:760px){.rp .c3,.rp .cd3{display:none}}
+
+/* vloot-KPI's */
+.bulw{display:flex;gap:6.5px;align-items:center;justify-content:flex-end}
+.bulw .bul{width:70px;min-width:70px}
+.kpt tr.sel th,.kpt tr.sel td{background:var(--blue-soft)}
+
+/* afwijkingen */
+.heat th.off{opacity:.55}
+.heat td.off{opacity:.45}
+.heat td.click{cursor:pointer}
+.vlist li{flex-wrap:wrap}
+.vlist .grow{min-width:220px}
+.vlist .acts{margin-left:auto;align-self:center}
+.vlist .pill{margin-left:3px}
+
+/* verkenner */
+.vxbar{display:flex;flex-wrap:wrap;gap:9.5px 14.5px;align-items:flex-end;margin-bottom:9.5px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);font-weight:600}
+.fld select{font-weight:400;color:var(--ink);max-width:100%}
+.vxpre{display:flex;flex-wrap:wrap;gap:5px 6.5px;align-items:center;margin-bottom:9.5px}
+.chip{display:inline-flex;align-items:center;gap:3px;padding:2px 3px 2px 8px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:13px}
+.chip .x{border:0;background:none;cursor:pointer;color:var(--muted);width:24px;height:24px;border-radius:50%;font-size:15px;line-height:1}
+.chip .x:hover{background:var(--soft);color:var(--ink)}
+.vxt th.sep,.vxt td.sep{border-left:1.5px solid var(--line)}
+.vxt thead th .sortb{white-space:nowrap}
+
+/* scheepsanalyse */
+.acts .fld{flex-direction:row;align-items:center;gap:5px;font-weight:400;font-size:13px}
+.olist{display:grid;gap:6.5px}
+.orow{display:grid;grid-template-columns:minmax(90px,150px) minmax(60px,1fr) 64px 64px;gap:8px;align-items:center;font-size:13px}
+.orow .bul{min-width:0}
+.orow .val{text-align:right;font-variant-numeric:tabular-nums}
+.dl2{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr);gap:6.5px 13px;margin:6.5px 0 0;font-size:14px}
+.dl2 dt{color:var(--muted);font-weight:600;font-size:13px}
+.dl2 dd{margin:0}
+.cml{list-style:none;margin:6.5px 0 0;padding:0;display:grid;gap:8px}
+.cml li{padding:8px 9.5px;border:1px solid var(--line);border-radius:6px}
+.cml p{margin:0 0 3px;font-size:14px}
+.rank{display:grid;gap:3px}
+.rk{display:grid;grid-template-columns:22px minmax(80px,120px) minmax(0,1fr) 64px;gap:6.5px;align-items:center;font-size:13px;padding:3px 5px;border-radius:4px}
+.rk .n{color:var(--muted);text-align:right}
+.rk .bar{position:relative;height:16px}
+.rk .bar i{position:absolute;top:2px;bottom:2px;border-radius:3px;background:var(--py)}
+.rk .val{text-align:right;font-variant-numeric:tabular-nums}
+.rk.me{background:var(--blue-soft);font-weight:700}
+.rk.me .bar i{background:var(--ink)}
+.rk.click{cursor:pointer}.rk.click:hover{background:var(--soft)}
+
+@media (max-width:600px){
+  .vxbar{gap:8px 9.5px}
+  .orow{grid-template-columns:minmax(80px,110px) minmax(40px,1fr) 52px 52px;gap:5px}
+  .rk{grid-template-columns:20px minmax(70px,96px) minmax(0,1fr) 52px;gap:5px}
+  .vlist .acts{margin-left:33.5px}
+  .dl2{grid-template-columns:minmax(0,1fr)}
+  .dl2 dt{margin-top:3px}}
+
+/* aanvullingen */
+.rp .cols,.rp .cols2{margin-bottom:13px}
+.rp .stack16>.card{margin-bottom:0}
+.rp .scroll>table tr.g th:first-child{position:static;box-shadow:none;background:transparent}
+.rp .scroll>table tr.sel th:first-child,.rp .scroll>table tr.sel td{background:var(--blue-soft)}
+.rp .scroll>table tr.click:hover th:first-child{background:var(--soft)}
+.rp tr.kid td.pos{color:var(--good)}.rp tr.kid td.neg{color:var(--bad)}
+/* middenbreedte (rail-navigatie, zoals het claude.ai-paneel): eerste kolom mag afbreken, zodat Δ% in beeld blijft */
+@media (min-width:601px) and (max-width:900px){
+  .rp table.plt th.tl,.rp table.plt td.tl{white-space:normal;min-width:8em;max-width:11em;line-height:1.25}
+  .rp table.plt th,.rp table.plt td{padding-left:6.5px;padding-right:6.5px}}
+@media (min-width:601px) and (max-width:700px){
+  .rp table.plt th,.rp table.plt td{padding-left:4px;padding-right:4px;font-size:13px}
+  .rp table.plt th.tl,.rp table.plt td.tl{min-width:7em;max-width:9.5em}}
+/* smal scherm: eerste kolom laten afbreken, Δ% weg, zodat budget, actueel en Δ passen */
+@media (max-width:600px){
+  .rp table.plt th.tl,.rp table.plt td.tl{white-space:normal;min-width:6.5em;max-width:8.5em;line-height:1.25}
+  .rp table.plt th,.rp table.plt td{padding-left:4px;padding-right:4px;font-size:12.5px}
+  .rp table.plt thead th{white-space:normal;line-height:1.2;vertical-align:bottom}
+  .rp table.plt .cdp{display:none}
+  .rp table.plt td.ccm{padding:0 2px}}
+@media (max-width:900px){.rp table.vxt .vxs{display:none}}
+@media (max-width:600px){
+  .rp table.vxt th.tl{white-space:normal;min-width:6.5em;max-width:9em}
+  .rp table.vxt th,.rp table.vxt td{padding-left:5px;padding-right:5px;font-size:12.5px}}
+
+/* uitleg bij een getal: klikbare cellen en het venster */
+.rp td[data-act=rcx]{cursor:pointer}
+.rp td[data-act=rcx]:hover{background:var(--soft)}
+.rp td[data-act=rcx]:focus{outline:none}
+.rp td[data-act=rcx]:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.rp td.cxon,.rp td.cxon:hover{background:var(--blue-soft);box-shadow:inset 0 0 0 1.5px var(--blue)}
+.cxbox .cxk{margin:0 0 2px;font-size:12px;color:var(--muted)}
+.cxbox .cxc{margin:1px 0 0;font-size:13px;color:var(--muted)}
+.cxbox .cxv{margin:5px 0 0;font-size:20px;font-weight:650;font-family:var(--num);font-variant-numeric:tabular-nums}
+.cxbox .cxv span{font-size:13px;font-weight:400;color:var(--muted);font-family:inherit}
+.cxbox .cxs{margin-top:8px}
+.cxbox .cxs p{margin:2px 0 0}
+.cxbox .cxn{font-size:13px;color:var(--muted)}
+.cxt{width:100%;border-collapse:collapse;margin-top:3px;font-size:13px}
+.cxt th,.cxt td{padding:2.5px 0;border:0;border-bottom:1px solid var(--line);vertical-align:top}
+.cxt th{text-align:left;font-weight:400;white-space:normal}
+.cxt td{text-align:right;white-space:nowrap;padding-left:9.5px;font-family:var(--num);font-variant-numeric:tabular-nums}
+.cxt tfoot th,.cxt tfoot td{font-weight:650;border-bottom:0;border-top:1.5px solid var(--ink)}
+.cxbox .cxa{display:flex;flex-wrap:wrap;gap:5px 6.5px;margin:9.5px 0 0}
+
+/* FTE per kostenplaats en entiteit */
+.ftet tr.g th{padding-top:13px;font-size:12px;color:var(--muted);font-weight:650}
+.ftet tr.g .stk{position:sticky;left:8px}
+.ftet tr.cr th.tl{padding-left:16px}
+.ftet th.sep,.ftet td.sep{border-left:1.5px solid var(--line)}
+@media (max-width:600px){
+  .rp table.ftet th.tl{white-space:normal;min-width:7em;max-width:10em;line-height:1.25}
+  .rp table.ftet th,.rp table.ftet td{padding-left:5px;padding-right:5px;font-size:12.5px}
+  .ftet tr.cr th.tl{padding-left:10px}}
+/* versie 4.1: kostenplaatsen per entiteit, dokregels per schip */
+.kovz tr.g th{padding-top:13px;font-size:12px;color:var(--muted);font-weight:650}
+.kovz tr.g .stk{position:sticky;left:8px;color:var(--ink)}
+.kovz tr.g .pill{font-size:11px;vertical-align:1px}
+.kovz tbody tr:not(.g):not(.tot) th.tl{padding-left:16px}
+.dl2 .dkl{display:block}
+.dl2 .dkl+.dkl{margin-top:3px}
+/* versie 5.0: kengetallen per business, lange scheepslijsten, keuzelijst en dagencontrole */
+.kbt tr.sel th,.kbt tr.sel td{background:var(--blue-soft)}
+.kbt th .info{margin-left:3px}
+.kbt thead th{white-space:normal;min-width:5.5em;line-height:1.25;vertical-align:bottom}
+.kbt thead th.tl{min-width:0}
+.kbm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px 19.5px}
+.kbp h3{margin:0;font-size:13.5px;display:flex;align-items:center;gap:3px}
+.kbp>.note{margin:0 0 6.5px;font-size:12px}
+.kbr{display:grid;grid-template-columns:minmax(80px,120px) minmax(40px,1fr) 58px 52px;gap:6.5px;align-items:center;font-size:13px;margin-top:5px}
+.kbr .bul{min-width:0}
+.kbr .val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hb.gap,.rk.gap{cursor:default;min-height:18px}
+.hb.gap .note,.rk.gap .note{grid-column:2/-1;font-size:12px}
+.rvnav{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6.5px}
+.rvnav .rvp{display:inline-flex;align-items:center;gap:5px;max-width:100%}
+.rvnav .rvp b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rvstep{display:inline-flex;align-items:center;gap:5px}
+.rvstep .btn{min-width:32px;justify-content:center}
+.rvstep .note{white-space:nowrap}
+#pop .vpg{margin:8px 8px 3px;font-size:11.5px;font-weight:700;letter-spacing:.02em;color:var(--muted);text-transform:uppercase}
+#pop .vpg:first-child{margin-top:3px}
+#pop .vpg[hidden]{display:none}
+#pop .vpl button .note{min-width:3.2em}
+.dchk{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin:9.5px 0 0;font-size:13px}
+.card.crew{margin-top:13px}
+@media (max-width:1100px){.kbm{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){
+  .kbr{grid-template-columns:minmax(70px,96px) minmax(30px,1fr) 52px 46px;gap:5px;font-size:12.5px}
+  .rp .vh .acts .rvnav{width:100%}}
