@@ -1,0 +1,83 @@
+/* Excel downloaden, uploaden en exporteren */
+/* knoppen in de unitbalk */
+.xltools{display:inline-flex;flex-wrap:wrap;gap:6.5px;align-items:center}
+.xltools .btn{gap:4px;white-space:nowrap}
+.xltools .btn .ico{width:15px;height:15px}
+.xltools .btn[aria-disabled=true]:hover{border-color:var(--line)}
+@media (max-width:420px){.xltools .btn{padding:0 7px}}
+
+/* dialogen: downloaden, voorbeeld van de upload, foutmelding */
+dialog.xlwide{width:min(880px,96vw)}
+#dlgf .xlwarn,#dlgf .xlerr{margin:0;padding:7px 10px;border-radius:6px;font-size:13.5px}
+#dlgf .xlwarn{background:var(--warn-soft)}
+#dlgf .xlerr{background:var(--err-soft)}
+#dlgf .xlgone{display:flex;flex-direction:column;gap:3px}
+#dlgf .xlgone ul{margin:0!important;padding-left:18px;font-size:13px!important;max-height:150px;overflow:auto}
+#dlgf .xlgone .note{font-size:12.5px}
+/* melding dat de dagen na de upload niet optellen (A.vGaps) */
+#dlgf .xlgap{background:var(--err-soft)}
+.xlbad{color:var(--err)}
+#dlgf h3{font-size:14.5px;margin:6px 0 0}
+.xlsum{display:flex;flex-wrap:wrap;gap:5px;margin:0}
+.xlpv{max-height:min(46vh,420px);overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.xlpv.sm{max-height:min(30vh,240px)}
+.xlpv:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.xlt-t{font-size:13px}
+.xlt-t th,.xlt-t td{padding:4px 7px}
+.xlt-t thead th{position:sticky;top:0;z-index:1;background:var(--card)}
+.xlt-t tbody th{font-weight:500}
+.xlt-t .xlnt{max-width:22em;white-space:normal}
+.xlt-t tr.xlconf td,.xlt-t tr.xlconf th{background:var(--warn-soft)}
+.xlch{display:inline-flex;gap:4px}
+#dlgf .xlch label{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 7px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:12.5px;cursor:pointer;white-space:nowrap}
+.xlch input{margin:0;accent-color:var(--navy)}
+.xlch label:has(input:checked){border-color:var(--blue);background:var(--blue-soft)}
+.xlch label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
+/* smal scherm: elke wijziging als kaartje, keuze bij een conflict op een eigen regel */
+@media (max-width:600px){
+  .xlt-t.xlc,.xlt-t.xlc tbody{display:block;width:100%}
+  .xlt-t.xlc thead{display:none}
+  .xlt-t.xlc tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 10px;padding:7px 9px;border-bottom:1px solid var(--line)}
+  .xlt-t.xlc tr:last-child{border-bottom:0}
+  .xlt-t.xlc tr>*{display:block;padding:0;border:0;text-align:left;white-space:normal;background:none!important;min-width:0;overflow-wrap:anywhere}
+  .xlt-t.xlc tr.xlconf{background:var(--warn-soft)}
+  .xlt-t.xlc th.xlk{font-weight:600}
+  .xlt-t.xlc .xlv::before{content:attr(data-l);display:block;font-size:11.5px;color:var(--muted)}
+  .xlt-t.xlc .xlc2,.xlt-t.xlc .xlnt{grid-column:1/-1}
+  .xlt-t.xlc .xlc2.n,.xlt-t.xlc .xlnt:empty{display:none}
+}
+details.xld{border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:13px}
+details.xld summary{cursor:pointer;font-weight:600}
+details.xld ul{margin:6px 0 2px!important;max-height:180px;overflow:auto;font-size:13px!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.xlch,.xlx label.chk) input{accent-color:var(--acc)}}
+:root[data-theme=dark] :is(.xlch,.xlx label.chk) input{accent-color:var(--acc)}
+
+/* exportscherm */
+.xlx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px;align-items:start}
+.xlcol>.card:last-child{margin-bottom:0}
+.xlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 13px}
+.xlds label.chk{align-items:flex-start;padding:4px 0;min-height:0}
+.xlds label.chk input{margin-top:1px}
+.xlds label.chk .note{font-size:12px}
+fieldset.xlfs{border:1px solid var(--line);border-radius:6px;margin:0 0 9.5px;padding:6px 10px 8px;min-width:0}
+fieldset.xlfs:last-child{margin-bottom:0}
+fieldset.xlfs legend{padding:0 4px;font-size:13px;font-weight:600}
+.xlrad{display:flex;flex-wrap:wrap;gap:2px 16px}
+label.chk.dis{color:var(--muted);cursor:not-allowed}
+.xlprev{list-style:none;counter-reset:xl;margin:0 0 11px;padding:0;display:grid;gap:4px}
+.xlprev li{counter-increment:xl;display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.xlprev li>span:first-child{display:flex;flex-direction:column;gap:1px;min-width:0}
+.xlprev li>span:first-child::before{content:counter(xl) ".";position:absolute;margin-left:-22px;color:var(--muted);font-size:12px}
+.xlprev li{padding-left:30px;position:relative}
+.xlprev li .note{font-size:12px}
+.xlprev li .num{flex:none;white-space:nowrap;font-size:13px}
+.xlgo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.xlgo .btn .ico{width:16px;height:16px}
+.xlgo .btn[aria-busy=true]{opacity:.7;cursor:progress}
+.xlfn{overflow-wrap:anywhere}
+.xllinks{margin:0 0 9.5px;font-size:14px}
+.xlh3{font-size:14px;font-weight:600;margin:4px 0 6px;display:flex;align-items:center;gap:4px}
+table.xlhist{font-size:13px}
+table.xlhist td.xlfn{min-width:12em;max-width:22em}
+@media (max-width:1100px){.xlx{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.xlds{grid-template-columns:minmax(0,1fr)}}

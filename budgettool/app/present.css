@@ -1,0 +1,107 @@
+/* present.css: presentatiemodule (editor, 16:9-voorbeeld, presentatiemodus). De dia zelf blijft wit, net als in PowerPoint. */
+.pe-msg{min-height:1.5em;margin:-3px 0 8px}
+.pe-msg.ok{color:var(--ok)}
+.pe-msg.err{color:var(--err)}
+.pe-tpl .seg button{white-space:nowrap}
+.pe{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);gap:13px;align-items:start}
+.pe>.card,.pe-main>.card{margin-bottom:0}
+.pe-main{display:flex;flex-direction:column;gap:13px;min-width:0}
+.pe-ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.pe-it{display:flex;align-items:center;gap:5px;padding:3px 3px 3px 6.5px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.pe-it.cur{border-color:var(--blue);box-shadow:inset 3px 0 0 var(--blue)}
+.pe-it.off .pe-tx{opacity:.55}
+.pe-it.off .pe-n{background:none;border:1px dashed var(--line)}
+.pe-it.over{outline:2px dashed var(--blue);outline-offset:1px}
+.pe-it.drag{opacity:.45}
+.pe-it[draggable=true]{cursor:grab}
+.pe-it input[type=checkbox]{flex:none;width:18px;height:18px;margin:0;accent-color:#1F70C1;cursor:pointer}
+.pe-sel{flex:1;min-width:0;display:flex;gap:6.5px;align-items:flex-start;text-align:left;border:0;border-radius:5px;background:none;padding:5px 3px;cursor:pointer}
+.pe-sel:hover .pe-tx b{text-decoration:underline}
+.pe-n{flex:none;width:24px;height:24px;border-radius:4px;background:var(--soft);display:grid;place-items:center;font-size:12px;font-weight:650}
+.pe-it.cur .pe-n{background:var(--navy);color:#fff}
+.pe-tx{min-width:0;display:flex;flex-direction:column;gap:1px}
+.pe-tx b{font-size:13px;font-weight:600}
+.pe-tx span{font-size:12px;line-height:1.35;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pe-mv{flex:none;display:flex;gap:3px}
+.pe-mv .btn{min-height:27px;width:32px;padding:0;justify-content:center;font-size:15px}
+.pe-add{display:flex;flex-wrap:wrap;gap:6.5px;align-items:center;margin-top:11px;padding-top:9.5px;border-top:1px solid var(--line)}
+.pe-add label{font-size:13px;color:var(--muted);flex-basis:100%}
+.pe-add select{flex:1 1 160px;height:36px}
+.pe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.pe-bar h2{margin:0}
+.pe-prev{position:relative}
+.pe-prev.is-off .ps{opacity:.55}
+.pe-pv>.note{margin:8px 0 0}
+.pe-ed h2{margin-bottom:8px}
+.pe-f{margin-bottom:9.5px}
+.pe-fh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 8px;margin-bottom:5px}
+.pe-fh label{font-size:14px;font-weight:600}
+.pe-badge{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px}
+.pe-f input[type=text]{width:100%}
+.pe-f textarea{min-height:119px;line-height:1.45;resize:vertical}
+
+/* De dia: maten in procenten van 13,33 × 7,5 inch en letters in cqw, dus elke breedte toont dezelfde opmaak */
+.ps{position:relative;width:100%;aspect-ratio:16/9;container-type:inline-size;overflow:hidden;background:#fff;color:#1F2433;border:1px solid var(--line);border-radius:4px;box-shadow:0 1px 3px rgba(16,24,40,.08);font-family:var(--txt);line-height:1.2;color-scheme:light}
+.ps>*{position:absolute;margin:0;box-sizing:border-box}
+.ps-t{font-weight:700;color:#1C1B57;line-height:1.15;overflow:hidden}
+.ps-sub{color:#5B6475;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ps-fl{display:block;border-top:1px solid #D5DAE3}
+.ps-foot,.ps-num{color:#5B6475;white-space:nowrap;overflow:hidden}
+.ps-num{text-align:right}
+.ps-bx{overflow:hidden}
+.ps-bx ul{margin:0;padding:0 0 0 1.15em}
+.ps-bx li{margin:0 0 .5em}
+.ps-bx li::marker{color:#1C1B57}
+.ps-panel{background:#F3F5F9;padding:1.5cqw}
+.ps-tbw{overflow:hidden}
+.ps-tb{width:100%;border-collapse:collapse;table-layout:fixed;color:#1F2433;font-variant-numeric:tabular-nums}
+.ps-tb th,.ps-tb td{padding:0 .5em;text-align:left;border-bottom:1px solid #D5DAE3;overflow:hidden;vertical-align:middle;line-height:1.25;white-space:normal}
+.ps-tb th{color:#5B6475;font-weight:700;border-bottom:1.5px solid #1F2433}
+.ps-tb .r{text-align:right;white-space:nowrap}
+.ps-tb .b{font-weight:700}
+.ps-tb .pos{color:#1F70C1}
+.ps-tb .neg{color:#C4320A}
+.ps-tb .mut{color:#5B6475;font-style:italic}
+.ps-tb tr.t1 td{border-top:1px solid #1F2433}
+.ps-tb tr.t2 td{border-top:2px solid #1F2433;font-weight:700}
+.ps-kpi{background:#F3F5F9;border:1px solid #D5DAE3;padding:1.05cqw 1.3cqw;display:flex;flex-direction:column;gap:.25cqw;overflow:hidden}
+.ps-kpi .l{color:#5B6475;font-weight:700}
+.ps-kpi .v{font-weight:700;line-height:1.1}
+.ps-kpi .v span{color:#5B6475;font-weight:400}
+.ps-kpi .d{font-weight:700;color:#5B6475}
+.ps-kpi .d.pos{color:#1F70C1}
+.ps-kpi .d.neg{color:#C4320A}
+.ps-kpi .c{color:#5B6475}
+.ps-ch{display:block;overflow:visible}
+.ps-ti .ps-band{display:block;background:#1C1B57}
+.ps-tt{font-weight:700;color:#1C1B57;line-height:1.12;display:flex;align-items:flex-end;overflow:hidden}
+.ps-tsub{color:#5B6475}
+.ps-tsub p{margin:0 0 .15em}
+.ps-fict{color:#9A4A06;font-weight:700}
+.ps-empty{display:grid;place-items:center;color:#5B6475;text-align:center}
+
+/* Presentatiemodus: schermvullend (of venstervullend als schermvullend niet mag) */
+.pe-show{position:fixed;inset:0;z-index:1000;background:#0b0d14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0;outline:none}
+.pe-stage{width:min(100vw,calc((100vh - 64px) * 16 / 9));cursor:pointer}
+.pe-stage .ps{border:0;border-radius:0;box-shadow:none}
+.pe-ctl{display:flex;align-items:center;gap:6.5px;color:#e7eaf1;font-size:14px}
+.pe-ctl button{min-height:34px;min-width:44px;padding:0 11px;border:1px solid #3a4152;border-radius:6px;background:#171b24;color:#e7eaf1;cursor:pointer;font:inherit}
+.pe-ctl button:hover:not([disabled]){border-color:#8a93a8}
+.pe-ctl button[disabled]{opacity:.4;cursor:default}
+.pe-cnt{min-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+
+@media (max-width:900px){
+  .pe{grid-template-columns:minmax(0,1fr)}
+  .pe-ol{max-height:none}}
+@media (max-width:600px){
+  .pe-main{display:contents}
+  .pe-pv{order:-1}
+  .pe-it{padding:2px 2px 2px 5px;gap:3px}
+  .pe-sel{padding:4px 2px;gap:5px}
+  .pe-mv .btn{width:30px;min-height:30px}
+  .pe-tx span{-webkit-line-clamp:1}
+  .pe-tpl .seg{width:100%}
+  .pe-tpl .seg button{flex:1 1 auto;white-space:normal;line-height:1.2;padding:5px 8px}
+  .ps-panel{padding:1.2cqw}}
+.pe-h1 .info{font:600 12px/1 var(--num);width:22px;height:22px;vertical-align:.35em}
+.pe-dlw{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}

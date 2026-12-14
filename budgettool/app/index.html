@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budgettool prototype</title>
+<meta name="claude:search" content="Klikbaar prototype van een budget-, forecast- en rapportagetool voor een fictieve rederij, in het Nederlands en Engels. Invullers kiezen per business een schip uit tegels, een tabel of een doorzoekbare keuzelijst en vullen het scheepstemplate per maand in; G&amp;A, dokkingen en afschrijvingen hebben eigen schermen, met Excel-sjablonen, rondes, goedkeuring en checks. Rapporten in IBCS-stijl: winst-en-verliesrekening, vloot-KPI's, kasstroom, afwijkingen, scenario's en een PowerPoint-export, vergelijkbaar met Anaplan of Jedox.">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="help.css">
+<link rel="stylesheet" href="rapport.css">
+<link rel="stylesheet" href="present.css">
+<link rel="stylesheet" href="proces.css">
+<link rel="stylesheet" href="excel.css">
+</head>
+<body>
+<div class="shell">
+  <nav id="side" aria-label="Hoofdmenu">
+    <div class="brand"><span class="logo" aria-hidden="true">B</span><div><b>Budgettool</b><small>prototype voor budget en forecast</small></div></div>
+    <div id="nav"></div>
+  </nav>
+  <div class="main">
+    <header id="top" class="topbar"></header>
+    <div id="subnav"></div>
+    <main id="view" tabindex="-1"><p class="loading">Prototype laden… / Loading…</p></main>
+  </div>
+  <nav id="bnav" aria-label="Hoofdmenu"></nav>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+<div id="pop" hidden></div>
+<div id="hpop" hidden></div>
+<div id="tring" hidden></div>
+<div id="tour" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<script src="i18n.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script src="help.js"></script>
+<script src="rapport.js"></script>
+<script src="proces.js"></script>
+<script src="excel.js"></script>
+<script src="present.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
