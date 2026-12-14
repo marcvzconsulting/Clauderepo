@@ -272,7 +272,7 @@ Elke kaart volgt het patroon van de bestaande invoerschermen:
 - **Actuals opnieuw laden** (`reloadAct`, de nagekomen boekingen in `LATE`) — *keuze van de ontwerper*:
   - Elke nagekomen boeking krijgt een tegenboeking op de balans, zoals in een echte administratie:
     - kosten (reparatie, havengeld, licenties, auditfactuur) → Trade payables;
-    - de creditnota op opbrengsten → Other receivables;
+    - de creditnota op opbrengsten → Trade receivables;
     - de herwaardering van de EUR-rekening → Cash at bank.
   - De kas volgens de administratie bevat die herwaardering al, want de bank kent geen "nagekomen" boeking.
   - Gevolg:
