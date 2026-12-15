@@ -865,7 +865,7 @@ window.APP = (() => {
   const NAV = [
     ['start', ['Start', 'Home'], 'home', [['start', ['Start', 'Home'], 'home']]],
     ['plan', ['Plannen', 'Plan'], 'edit', [['schepen', ['Schepen', 'Vessels'], 'ship'], ['ga', ['G&A per entiteit', 'G&A by entity'], 'people', ['G&A', 'G&A']], ['dokken', ['Dokkingen', 'Drydockings'], 'wrench', ['Dokken', 'Drydocks']], ['afs', ['Afschrijvingen & activa', 'Depreciation & assets'], 'dep', ['Afschrijving', 'Depreciation']], ['overig', ['Overige posten', 'Other items'], 'list', ['Overig', 'Other']], ['bal', ['Balans & kasstroom', 'Balance sheet & cash flow'], 'scale', ['Balans', 'Balance']]]],
-    ['rap', ['Rapporten', 'Reports'], 'table', [['pl', ['Winst & verlies', 'Profit & loss'], 'table', ['W&V', 'P&L']], ['kpi', ["Vloot-KPI's", 'Fleet KPIs'], 'gauge'], ['kas', ['Kasstroom', 'Cash flow'], 'cash'], ['schip', ['Per schip', 'By vessel'], 'ship'], ['kostenplaats', ['Per kostenplaats', 'By cost centre'], 'people'], ['fte', ['FTE', 'FTE'], 'badge']]],
+    ['rap', ['Rapporten', 'Reports'], 'table', [['pl', ['Winst & verlies', 'Profit & loss'], 'table', ['W&V', 'P&L']], ['kpi', ["Vloot-KPI's", 'Fleet KPIs'], 'gauge'], ['kas', ['Balans & kasstroom', 'Balance sheet & cash flow'], 'cash', ['Balans & kas', 'BS & cash']], ['schip', ['Per schip', 'By vessel'], 'ship'], ['kostenplaats', ['Per kostenplaats', 'By cost centre'], 'people'], ['fte', ['FTE', 'FTE'], 'badge']]],
     ['ana', ['Analyseren', 'Analyse'], 'bars', [['afwijking', ['Afwijkingen', 'Variances'], 'bars'], ['verkenner', ['Verkenner', 'Explorer'], 'search'], ['scenario', ["Scenario's", 'Scenarios'], 'sliders'], ['trend', ['Trend & nauwkeurigheid', 'Trend & accuracy'], 'trend', ['Trend', 'Trend']]]],
     ['pres', ['Presenteren & export', 'Present & export'], 'slides', [['presentatie', ['Presentatie maken', 'Build a presentation'], 'slides', ['Presentatie', 'Presentation']], ['export', ['Excel-export', 'Excel export'], 'download', ['Excel', 'Excel']]]],
     ['pro', ['Proces', 'Process'], 'flow', [['ronde', ['Ronde & goedkeuring', 'Cycle & approval'], 'flow', ['Ronde', 'Cycle']], ['proces', ['Proces & checklist', 'Process & checklist'], 'check', ['Checklist', 'Checklist']], ['checks', ['Checks', 'Checks'], 'shield'], ['status', ['Status & verschillen', 'Status & differences'], 'layers', ['Verschillen', 'Differences']], ['log', ['Logboek', 'Change log'], 'history']]],
@@ -1587,6 +1587,12 @@ window.APP = (() => {
           rv.kind === 'ac' ? stTask : { ic: '', s: 'i', t: L(`Ronde ${vn}: ${cnt('goedgekeurd').length} van ${ru.length} onderdelen goedgekeurd`, `Cycle ${vn}: ${cnt('goedgekeurd').length} of ${ru.length} units approved`), d: openV ? L('De definitieve cijfers volgen na consolidatie.', 'The final figures follow after consolidation.') : L(`Deze versie is ${rv.st}.`, `This version is ${rv.st === 'definitief' ? 'final' : 'closed'}.`), b: [L('Ronde bekijken', 'View cycle'), 'ronde'] }
         ];
       }
+      // Netto schuld eind jaar = Mortgage loans − Cash at bank (balans per maand; Actual 2026 alleen de eindbalans); lager = gunstig
+      const ndTile = () => {
+        const bv = B.hasBal(ver) ? B.bal(ver) : null, bc = B.hasBal(cmp) ? B.bal(cmp) : null, e = bv ? bv.bs[11] : B.balClose(ver), c = B.balClose(cmp), nd = x => x.mortgage - x.cash;
+        if (!e) return '';
+        return kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('st.nd')}`, F.n(nd(e) / 1e6, 1), L('mln USD', 'USD m'), c ? vs(F.dm(nd(e) - nd(c))) : '–', c ? cls(nd(c) - nd(e), 5e4) : '', bv ? spark(bv.bs.map(nd), bc ? bc.bs.map(nd) : null, split) : '');
+      };
       const vd = VES.map(v => ({ v, d: sum(B.calcV(ver, v.id).tr, idx) - sum(B.calcV(cmp, v.id).tr, idx) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 7);
       // Hoe actueel zijn de cijfers
       const sp = stamp(), ld = ledgerDiffs(), xl = sp.xls, nld = ld.rows.length;
@@ -1613,11 +1619,12 @@ window.APP = (() => {
       return H`<div class="vh"><div><h1>${title}</h1><p>${sub}</p></div></div>
         ${X.tourOffer ? X.tourOffer() : ''}
         ${uitleg(L('Je startpagina: wat er voor jouw rol te doen is en hoe de cijfers ervoor staan.', 'Your home page: what there is to do for your role and how the figures stand.'), L('Wissel in je gebruikersmenu rechtsboven van rol om te zien wat een beheerder, een invuller of de directie ziet. Bovenin kies je welke versie je bekijkt, waarmee je vergelijkt en over welke periode. Een i-knop legt een cijfer of grafiek uit. Alle cijfers zijn verzonnen.', 'Switch role in your user menu at the top right to see what an administrator, a contributor or management sees. At the top you choose which version you view, what you compare it with and for which period. An i button explains a figure or chart. All figures are made up.'))}
-        <div class="kpis" data-tour="kpis">
+        <div class="kpis k5" data-tour="kpis">
           ${kpi(H`${L('Netto resultaat', 'Net result')}${info('st.nr')}`, F.n(nr / 1e6, 1), mu, vs(F.dm(nr - nrB)), cls(nr - nrB, 5e4), spark(fc.nr, bu.nr, split))}
           ${kpi(H`EBITDA${info('st.ebitda')}`, F.n(eb / 1e6, 1), mu, vs(F.dm(eb - ebB)), cls(eb - ebB, 5e4), spark(fc.ebitda, bu.ebitda, split))}
           ${kpi(H`Trading result excl. fees${info('st.vr')}`, F.n(vr / 1e6, 1), mu, vs(F.dm(vr - vrB)), cls(vr - vrB, 5e4), spark(fc.tr, bu.tr, split))}
           ${kpi(H`${L('Utilization vloot', 'Fleet utilization')}${info('st.util')}`, F.n(fa.util, 1), '%', vs(F.dpp(fa.util - fb.util)), cls(fa.util - fb.util, 0.05), spark(utilM(ver), utilM(cmp), split))}
+          ${ndTile()}
         </div>
         <p class="note" style="margin:-8px 0 16px">${B.isFc(ver) ? L(`Lijntjes per maand: zwart = ${vn} (doorgetrokken actual, gestippeld forecast), grijs = ${cvn}.`, `Lines by month: black = ${vn} (solid actual, dashed forecast), grey = ${cvn}.`) : L(`Lijntjes per maand: zwart = ${vn}, grijs = ${cvn}.`, `Lines by month: black = ${vn}, grey = ${cvn}.`)}</p>
         ${fresh}

@@ -53,7 +53,7 @@
         const rc = r.t === 'chk' ? 'chk' : r.big ? 'tot2' : r.t === 'tot' ? 'tot' : '';
         return H`<tr class="${rc}"><th class="tl" scope="row">${r.l}</th>${b ? H`<td${bx(r.k, 'o')}>${fk(b.open[r.k])}</td>` : ''}${cs.map(cl => H`<td class="${cl.act ? 'act' : ''}"${bx(r.k, cl.key)}>${fk(val(cl.ms[cl.ms.length - 1]))}</td>`)}${showY ? H`<td${bx(r.k, 'y')}>${fk(end)}</td>` : ''}${cmp ? H`<td class="pv"${bx(r.k, 'c')}>${fk(c)}</td><td${bx(r.k, 'd')}>${d == null ? '–' : r.t === 'chk' ? fk(d) : F.dk(d)}</td>` : ''}</tr>`;
       });
-      return H`<table class="balt" data-bver="${ver}">${head}<tbody>${rows}</tbody></table>`;
+      return H`<table class="balt" data-sheet="${sheet}" data-bver="${ver}" data-bcmp="${cmp || ''}">${head}<tbody>${rows}</tbody></table>`;
     }
     if (!b) return H`<p class="note">${L('Geen kasstroom in deze versie.', 'No cash flow in this version.')}</p>`;
     const cs = cols(per, b.am);
@@ -64,7 +64,7 @@
       const rc = r.big ? 'tot2' : r.t === 'tot' ? 'tot' : '';
       return H`<tr class="${rc}"><th class="tl" scope="row">${r.l}</th>${cs.map(cl => H`<td class="${cl.act ? 'act' : ''}"${bx(r.k, cl.key)}>${fk(agg(b, r, cl.ms))}</td>`)}<td${bx(r.k, 'y')}><b>${fk(fy)}</b></td>${cmp ? H`<td class="pv"${bx(r.k, 'c')}>${fk(c)}</td><td class="${d == null || r.stand ? '' : cls(d, 500)}"${bx(r.k, 'd')}>${d == null ? '–' : F.dk(d)}</td>` : ''}</tr>`;
     });
-    return H`<table class="balt" data-bver="${ver}">${head}<tbody>${rows}</tbody></table>`;
+    return H`<table class="balt" data-sheet="${sheet}" data-bver="${ver}" data-bcmp="${cmp || ''}">${head}<tbody>${rows}</tbody></table>`;
   }
   const perSeg = () => H`<div class="seg" role="group" aria-label="${L('Periode', 'Period')}">${[['Y', 'Jaar', 'Year'], ['Q', 'Kwartalen', 'Quarters'], ['M', 'Maanden', 'Months']].map(([k, nl, en]) => H`<button type="button" data-act="balper" data-v="${k}" aria-pressed="${(S.balPer || 'Q') === k}">${L(nl, en)}</button>`)}</div>`;
   ACT.balper = el => { S.balPer = el.dataset.v; A.render(true); refocus(`[data-act="balper"][data-v="${el.dataset.v}"]`); };
@@ -294,6 +294,22 @@
     return H`<section class="card"><h2>${L('Uitgangspunten', 'Assumptions')}${A.info ? A.info('bal-up') : ''}</h2><div class="balup">${blk1}${blk2}${blk3}</div></section>`;
   }
 
+  /* ---------- kerncijfers ---------- */
+  // Kas eind jaar, netto schuld eind jaar (Mortgage loans − Cash at bank; lager = gunstig) en laagste vrije kas, elk tegenover cmp.
+  // Ook in het rapport Balans & kasstroom.
+  function balKpis(ver, cmp) {
+    const b = B.bal(ver);
+    if (!b) return '';
+    const end = b.bs[11], ce = B.balClose(cmp), bc = B.hasBal(cmp) ? B.bal(cmp) : null, nd = x => x.mortgage - x.cash, vs = L(`t.o.v. ${B.short(cmp)}`, `vs ${B.short(cmp)}`);
+    const low = b.liq.reduce((a, x, m) => (x.free < a.v ? { v: x.free, m } : a), { v: Infinity, m: 0 }), lowB = bc ? Math.min(...bc.liq.map(x => x.free)) : null;
+    const info = k => (A.info ? A.info(k) : ''), mn = b.liq[0].min;
+    return H`<div class="kpis k3">
+          ${A.kpi(H`${L('Kas eind jaar', 'Cash at year end')}${info('bal-kas')}`, F.n(end.cash / 1e6, 1), MLNU(), ce ? `${F.dm(end.cash - ce.cash)} ${vs}` : '–', ce ? cls(end.cash - ce.cash, 5e4) : '')}
+          ${A.kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('bal-nd')}`, F.n(nd(end) / 1e6, 1), MLNU(), ce ? `${F.dm(nd(end) - nd(ce))} ${vs}` : '–', ce ? cls(nd(ce) - nd(end), 5e4) : '')}
+          ${A.kpi(H`${L('Laagste vrije kas', 'Lowest free cash')}${info('bal-low')}`, F.n(low.v / 1e6, 1), MLNU(), L(`${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`, `${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`), low.v < mn ? 'neg' : '')}
+        </div>`;
+  }
+
   /* ---------- scherm ---------- */
   function pyView(ver, cmp) {
     return H`${A.backH()}<div class="vh"><div><h1>${L('Balans & kasstroom', 'Balance sheet & cash flow')}</h1><p>${L(`${B.vn(ver)} · eindbalans per 31-12-${yr(ver)}`, `${B.vn(ver)} · closing balance at 31-12-${yr(ver)}`)}</p></div></div>
@@ -305,15 +321,9 @@
       const ver = S.ver, cmp = A.otherVer();
       if (!B.hasBal(ver)) return pyView(ver, cmp);
       const b = B.bal(ver), am = b.am, ed = A.canEdit('bal'), c = gridData(ver), cpD = B.hasBal(cmp) ? gridData(cmp) : null;
-      const end = b.bs[11], ce = B.balClose(cmp), nd = x => x.mortgage - x.cash, vs = L(`t.o.v. ${B.short(cmp)}`, `vs ${B.short(cmp)}`);
-      const low = b.liq.reduce((a, x, m) => (x.free < a.v ? { v: x.free, m } : a), { v: Infinity, m: 0 }), lowB = cpD ? Math.min(...cpD.b.liq.map(x => x.free)) : null;
       const info = k => (A.info ? A.info(k) : '');
       return H`${A.backH()}<div class="vh"><div><h1>${L('Balans & kasstroom', 'Balance sheet & cash flow')}${info('in.bal')}</h1><p>${L(`Groep · ${B.vn(ver)} tegenover ${B.vn(cmp)} · invuller Thomas de Graaf`, `Group · ${B.vn(ver)} against ${B.vn(cmp)} · contributor Thomas de Graaf`)}</p></div>${A.gridActs(cmp)}</div>
-        <div class="kpis k3">
-          ${A.kpi(H`${L('Kas eind jaar', 'Cash at year end')}${info('bal-kas')}`, F.n(end.cash / 1e6, 1), MLNU(), ce ? `${F.dm(end.cash - ce.cash)} ${vs}` : '–', ce ? cls(end.cash - ce.cash, 5e4) : '')}
-          ${A.kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('bal-nd')}`, F.n(nd(end) / 1e6, 1), MLNU(), ce ? `${F.dm(nd(end) - nd(ce))} ${vs}` : '–', ce ? cls(nd(ce) - nd(end), 5e4) : '')}
-          ${A.kpi(H`${L('Laagste vrije kas', 'Lowest free cash')}${info('bal-low')}`, F.n(low.v / 1e6, 1), MLNU(), L(`${MND[low.m]} · minimum ${F.m(b.liq[0].min)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`, `${MND[low.m]} · minimum ${F.m(b.liq[0].min)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`), low.v < b.liq[0].min ? 'neg' : '')}
-        </div>
+        ${balKpis(ver, cmp)}
         ${A.uitleg(L('De balans en de kasstroom per maand volgen uit de W&V, Dokkingen, Afschrijvingen & activa en de zes kaarten hieronder. De kas volgt uit de kasstroom; de balans sluit doordat alles op elkaar is afgestemd, zonder sluitpost.', 'The balance sheet and the cash flow by month follow from the P&L, Drydockings, Depreciation & assets and the six cards below. Cash follows from the cash flow; the balance sheet balances because everything is reconciled, without a balancing item.'), L('Regelnamen van de overzichten zijn Engels, zoals in het scheepstemplate. Maanden met actuals zijn vergrendeld. Werkkapitaal vul je in als stand eind maand: tussen de ingevulde maanden loopt de stand lineair, en is december leeg, dan rekent de tool een voorstel uit de netto-omzet.', 'The line names of the statements are in English, as in the vessel template. Months with actuals are locked. Working capital is entered as the balance at month end: between the entered months the balance runs linearly, and if December is empty, the tool calculates a proposal from net revenue.'))}
         ${A.unitBar('bal')}
         ${saleCard(ver, cmp, b, ed)}
@@ -352,5 +362,5 @@
     return out;
   }
 
-  Object.assign(A, { balTable, liqFigure, balPerSeg: perSeg, balOverviews: overviews, balHerkomst: herkomst, checkBal });
+  Object.assign(A, { balTable, liqFigure, balKpis, balFk: fk, balPerSeg: perSeg, balOverviews: overviews, balHerkomst: herkomst, checkBal });
 })();

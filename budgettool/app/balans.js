@@ -228,11 +228,11 @@
       [['stock', -1], ['trrec', -1], ['othrec', -1], ['trpay', 1], ['othcl', 1]].forEach(([x, sg]) => { const l = (BSL.find(r => r.k === x) || {}).l; add(`${sg < 0 ? '−' : '+'} mutatie ${l}`, `${sg < 0 ? '−' : '+'} change in ${l}`, sg * (st1[x] - st0[x])); });
     } else if (k === 'other') {
       add('Financiële baten', 'Financial income', S(L.fi)); add('Financiële lasten', 'Financial expenses', S(L.fe)); add('Belastingen', 'Taxes', S(L.tax));
-      add('Other income met de hand', 'Other income entered manually', S(L.oi) - S(P.sr));
-      salesIn.forEach(x => add(`Boekresultaat verkoop ${vName(x.vid)} (in other income, geen kas)`, `Book result on sale of ${vName(x.vid)} (in other income, not cash)`, 0));
+      add('Other income uit de W&V', 'Other income from the P&L', S(L.oi));
+      salesIn.forEach(x => add(`Boekresultaat verkoop ${vName(x.vid)} eraf (staat in other income, is geen kas)`, `Book result on sale of ${vName(x.vid)} deducted (in other income, not cash)`, -x.res));
     } else if (k === 'inv') {
       add('Dokkosten', 'Drydock cost', -S(P.dockC)); add('Nieuwbouw en overige vlootinvesteringen', 'Newbuilds and other fleet investments', -S(P.F.capex)); add('Investeringen overige activa', 'Investments in other assets', -S(P.oaC.intang) - S(P.oaC.tang));
-    } else if (k === 'divest') salesIn.forEach(x => add(`Verkoop ${vName(x.vid)}: opbrengst ${Math.round(x.opbr)} − kosten ${Math.round(x.kost)}`, `Sale of ${vName(x.vid)}: proceeds ${Math.round(x.opbr)} − costs ${Math.round(x.kost)}`, x.opbr - x.kost));
+    } else if (k === 'divest') salesIn.forEach(x => { add(`Opbrengst verkoop ${vName(x.vid)}`, `Proceeds from sale of ${vName(x.vid)}`, x.opbr); add(`Commissie en kosten verkoop ${vName(x.vid)}`, `Commission and costs on sale of ${vName(x.vid)}`, -x.kost); });
     else if (k === 'debt') { add('Aflossing', 'Repayment', -S(P.F.repay)); add('Nieuwe leningen', 'New loans', S(P.F.loan)); add('Aflossing bij verkoop', 'Repayment on sale', -S(P.afl)); }
     else if (k === 'eq') { add('Dividend', 'Dividend', -S(P.F.div)); add('Overige mutaties eigen vermogen', 'Other changes in equity', S(P.F.eqo)); }
     else if (k === 'fx') add('Koersverschillen uit de W&V (op de kas)', 'FX results from the P&L (on cash)', C('fx'));
