@@ -155,7 +155,7 @@
         if (m === 11 && !w.dec) return tt ? L(`voorstel: stand ${b.am >= 0 ? MND[b.am] : 'beginbalans'} ${F.n(w.base)} ÷ netto-omzet ${b.am >= 0 ? 'drie maanden t/m ' + MND[b.am] : 'okt–dec vorig jaar'} ${F.n(w.nr3)} × netto-omzet okt–dec ${F.n(w.nrQ4)} = ${F.n(w.prop)}`, `proposal: balance ${b.am >= 0 ? MND[b.am] : 'opening'} ${F.n(w.base)} ÷ net revenue ${b.am >= 0 ? 'three months to ' + MND[b.am] : 'Oct–Dec last year'} ${F.n(w.nr3)} × net revenue Oct–Dec ${F.n(w.nrQ4)} = ${F.n(w.prop)}`) : L(`voorstel: de laatst bekende stand ${F.n(w.prop)}`, `proposal: the last known balance ${F.n(w.prop)}`);
         return L('lineair tussen de vaste punten (laatste actualmaand of beginbalans, ingevulde maanden en december)', 'linear between the fixed points (last actual month or opening balance, entered months and December)');
       };
-      const vc = m => { const a = P.wc[k], x = a[m]; a[m] = null; const v = B.bal(ver).wc[k].v[m]; a[m] = x; return v; };
+      const vc = m => B.balFresh(() => { const a = P.wc[k], x = a[m]; a[m] = null; try { return B.bal(ver).wc[k].v[m]; } finally { a[m] = x; } });
       return { ...A.BALROW['wc:' + k], k: 'wc_' + k, id: 'wc:' + k, ov: 1, ovNull: 1, p: ['bal', 'wc', k], cmp: cp, f, fx, vc };
     };
     const minH = ed ? H`<label class="bvin">${L('Minimale liquiditeit (USD)', 'Minimum liquidity (USD)')}<input type="text" class="num" inputmode="decimal" autocomplete="off" data-chg="balmin" value="${F.n(+P.min || 0)}" aria-label="${L('Minimale liquiditeit voor Free Cash excl. Contingency Reserve (USD)', 'Minimum liquidity for Free Cash excl. Contingency Reserve (USD)')}"></label>`

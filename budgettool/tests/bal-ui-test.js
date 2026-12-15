@@ -83,6 +83,41 @@ const SECTIONS = {
     ok(await ev(() => BT.data.FC.bal.wc.trrec[6] == null), 'streepje geweigerd');
     ok(await ev(() => BT.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5)), 'balans sluit');
   },
+  // B.bal: binnen één scherm één berekening per versie (cache), daarbuiten en na een wijziging altijd vers
+  async cache(t) {
+    const { ev, ok, setCell } = t;
+    for (const r of ['bal', 'kas', 'start']) {
+      await ev(r => { location.hash = '#' + r; }, r); await t.p.waitForTimeout(300);
+      const x = await ev(() => {
+        const orig = BT.bal, seen = {}; let n = 0;
+        BT.bal = (v, sc) => { const y = orig(v, sc); n++; const k = v + (sc ? '|' + JSON.stringify(sc) : ''); (seen[k] = seen[k] || new Set()).add(y); return y; };
+        try { APP.render(); } finally { BT.bal = orig; }
+        return { n, per: Object.fromEntries(Object.entries(seen).map(([k, s]) => [k, s.size])) };
+      });
+      ok(x.n >= 1 && Object.values(x.per).every(c => c === 1), `#${r}: B.bal één keer per versie berekend (${x.n} aanroepen: ${JSON.stringify(x.per)})`);
+    }
+    await ev(() => { location.hash = '#bal'; }); await t.p.waitForTimeout(300);
+    // buiten een scherm: een directe wijziging in de data is meteen zichtbaar
+    ok(await ev(() => {
+      const P = BT.data.FC.bal, a = BT.bal('FC').bs[11].cash; P.capex = P.capex || Array(12).fill(null);
+      const x = P.capex[6]; P.capex[6] = (+x || 0) + 1e6; const b = BT.bal('FC').bs[11].cash; P.capex[6] = x;
+      return Math.abs(a - b - 1e6) < 0.5;
+    }), 'buiten een scherm rekent B.bal vers');
+    // binnen een scherm: dezelfde uitkomst, maar na wijzigen en ongedaan maken weer vers
+    const s = await ev(() => BT.balScope(() => {
+      const a = BT.bal('FC'), a2 = BT.bal('FC'), x = +((BT.data.FC.bal.capex || [])[6]) || 0;
+      APP.apply([{ path: ['bal', 'capex', 6], v: x + 1e6, unit: 'bal', obj: 'Balans & kasstroom', regel: 'Nieuwbouw en overige vlootinvesteringen', m: 6, fmt: n => String(n) }], 'test', '', 'FC');
+      const b = BT.bal('FC'); APP.undo(); const c = BT.bal('FC');
+      return { same: a === a2, d: a.bs[11].cash - b.bs[11].cash, back: Math.abs(c.bs[11].cash - a.bs[11].cash) < 0.5 };
+    }));
+    ok(s.same && Math.abs(s.d - 1e6) < 0.5 && s.back, `binnen een scherm: zelfde uitkomst, na wijzigen en ongedaan maken vers (${JSON.stringify(s)})`);
+    // celuitleg van een ingevulde werkkapitaalstand: 'berekend zou … zijn' laat de eigen invoer weg, ook binnen een scherm
+    await setCell('wc:trrec', 5, '12.000.000');
+    const exp = await ev(() => { const a = BT.data.FC.bal.wc.trrec, x = a[5]; a[5] = null; const v = BT.bal('FC').wc.trrec.v[5]; a[5] = x; return v; });
+    const txt = await ev(() => BT.balScope(() => { BT.bal('FC'); document.querySelector('#view input.c[data-k="wc:trrec"][data-m="5"]').focus(); return document.querySelector('#celbar').textContent; }));
+    const mt = /berekend zou ([\d.]+) zijn/.exec(txt), got = mt ? +mt[1].replace(/\./g, '') : NaN;
+    ok(Math.abs(got - exp) < 1 && Math.abs(exp - 12e6) > 1, `celuitleg: berekend zonder de eigen invoer (${got} tegen ${Math.round(exp)})`);
+  },
   // verkoop verwijderen, terugzetten, verschuiven, toevoegen
   async verkoopWegEnTerug(t) {
     const { ev, ok } = t;

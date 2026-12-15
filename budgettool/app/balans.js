@@ -142,7 +142,21 @@
   // Uitkomst per maand: bs (balans), cf (kasstroom), liq (liquiditeit), wc (werkkapitaal met voorstel), unexpl (niet verklaard
   // kasverschil in de actualmaanden: kas volgens de administratie − berekende kas), alloc (toewijzing Fleet per 1 januari).
   // sc = scenario (zoals B.pl): de W&V en het voorstel voor Trade receivables/payables veranderen, ingevulde standen niet.
+  // Cache per scherm: binnen balScope (één keer tekenen) rekent bal() per versie en scenario één keer en geeft daarna dezelfde
+  // uitkomst terug (niet wijzigen). Daarbuiten rekent bal() altijd vers, zodat elke wijziging meteen meetelt. Een wijziging
+  // binnen de scope leegt de cache (balReset, vanuit APP.apply en ongedaan maken); balFresh rekent buiten de cache om,
+  // voor een tijdelijke wijziging zoals de celuitleg 'berekend zou … zijn'.
+  let CACHE = null;
+  function balScope(fn) { if (CACHE) return fn(); CACHE = new Map(); try { return fn(); } finally { CACHE = null; } }
+  function balFresh(fn) { const c = CACHE; CACHE = null; try { return fn(); } finally { CACHE = c; } }
+  const balReset = () => { if (CACHE) CACHE.clear(); };
   function bal(ver, sc = null) {
+    if (!CACHE) return calc(ver, sc);
+    const k = ver + '|' + (sc ? JSON.stringify(sc) : '');
+    if (!CACHE.has(k)) CACHE.set(k, calc(ver, sc));
+    return CACHE.get(k);
+  }
+  function calc(ver, sc) {
     if (!hasBal(ver)) return null;
     const D = data[ver], P = D.bal, am = B.amOf(ver), L = B.pl(ver, 'all', sc), dp = B.depTot(ver), sl = B.sales(ver);
     const g = k => M12.map(m => +((P[k] || [])[m]) || 0), F = Object.fromEntries(FLOWK.map(k => [k, g(k)]));
@@ -330,5 +344,5 @@
     if (o.old && o.synced && v.kind === 'fc') { const b = bal(id); for (let m = 0; m <= v.am; m++) D.bal.act[m] = b.bs[m].cash; }
   }
 
-  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
+  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balScope, balFresh, balReset, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
 })();
