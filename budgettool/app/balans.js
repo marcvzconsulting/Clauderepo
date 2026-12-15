@@ -329,6 +329,8 @@
     return v && (v.id === 'FC' || v.id === 'BU') ? v.id : B.ver(id).kind === 'bu' ? 'BU' : 'FC';
   }
   // Een budget voor een volgend jaar (uit een gecombineerde ronde) krijgt de beginbalans uit zijn bronforecast, zoals bij het aanmaken.
+  // 5.4 nam bij 'volgend jaar' de verkoopwinst van de Kluut (toen other income in de seedmaand) mee naar dat jaar; in 5.5 is dat een
+  // verkoop in het jaar ervoor, dus dat bedrag in die maand vervalt, zoals in een nieuw budget voor het volgende jaar.
   function balMigrate(id, o = {}) {
     const D = data[id], v = B.ver(id);
     if (!D || !v || v.kind === 'ac') return;
@@ -346,6 +348,7 @@
       }
       const [mo, x] = OLDOI[sk] || [];
       if (y0 && Object.values(D.sale || {}).some(s => s.m === mo) && D.top && D.top.oi && D.top.oi[mo] === x) D.top.oi[mo] = 0;
+      if (!y0 && x != null && D.top && D.top.oi && D.top.oi[mo] === x) D.top.oi[mo] = 0;
       if (!D.bal || !D.bal.open) { if (src) { D.bal = clone(src.bal); balNext(D, v.from); } else D.bal = clone(S.bal); }
     }
     // nagekomen boekingen al geladen in een oude opslag: de standen kennen de tegenboeking niet; de administratie volgt dan de berekening
