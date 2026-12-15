@@ -130,9 +130,18 @@ window.BT = (() => {
   const fleetOf = (ver, v) => {
     if (ver === 'PY') return v.nieuw ? null : [0, 11];
     if (v.id === '6104') return ver === 'BU' ? [5, 11] : [6, 11]; // nieuwbouw: oplevering juni, in FC1 juli
-    if (v.id === '6202') return ver === 'BU' ? [0, 11] : [0, 8];  // verkoop: in FC1 eind september
-    return [0, 11];
+    return [0, 11]; // Kluut (6202) staat in de vlootplanning het hele jaar; de verkoop (SALE) zet het einde
   };
+  // Verkoop van schepen per versie (nieuw in 5.5): { vid, m (verkoopmaand = laatste maand in de vloot), opbr, kost (commissie en kosten), afl (aflossing lening), src }.
+  // Het boekresultaat (opbrengst − kosten − boekwaarde) gaat naar other income. SALEDOEL: het boekresultaat waarop de scheepsboekwaarde van Kluut
+  // per 1 januari is afgestemd, zodat de W&V gelijk blijft aan versie 5.4 (toen stond de boekwinst met de hand bij other income).
+  const SALE = {
+    FC: { 'sale-6202': { vid: '6202', m: 8, opbr: 5500000, kost: 55000, afl: 3000000, src: 'BU' } },
+    BU: { 'sale-6202': { vid: '6202', m: 11, opbr: 6100000, kost: 61000, afl: 3000000, src: 'BU' } }
+  };
+  const SALEDOEL = { FC: 160000, BU: 420000 };
+  // Fictieve scheepsboekwaarde per 1 januari (zonder dokkingen): afschrijving per maand × resterende maanden; Zeemeeuw (6104) is in aanbouw (betaalde termijnen)
+  const VBV0 = (v, i) => (v.id === '6104' ? 11860000 : DEPV[v.id] * (96 + ((i * 37) % 72)));
   // Dokregels per versie: { vid, type, src (versie waarin de regel is toegevoegd), d: dokdagen per maand, c: kosten per maand }
   const dkR = (vid, type, src, days, cost, note) => { const d = Z(), c = Z(); Object.entries(days).forEach(([m, x]) => (d[m] = x)); Object.entries(cost).forEach(([m, x]) => (c[m] = x)); return { vid, type, src, d, c, note: note || '' }; };
   const DOCK = {
@@ -214,7 +223,7 @@ window.BT = (() => {
   function genTop(ver) {
     const o = { oi: [], fi: [], fe: [], fx: [], tax: [] };
     for (const m of M12) {
-      o.oi.push(ver === 'BU' && m === 11 ? 420000 : ver === 'FC' && m === 8 ? 160000 : ver === 'PY' && m === 5 ? 90000 : 0);
+      o.oi.push(ver === 'PY' && m === 5 ? 90000 : 0); // de boekwinst op Kluut komt sinds 5.5 uit de verkoop (SALE)
       o.fi.push(ver === 'PY' ? 18000 : 24000);
       o.fe.push(r100((ver === 'PY' ? 455000 : 430000) - m * 3200 + (ver !== 'PY' && m >= (ver === 'FC' ? 6 : 5) ? 60000 : 0)));
       o.fx.push(ver === 'FC' && m <= LAST ? [-36000, 19000, -12500][m] : ver === 'PY' ? r100((rnd() - .5) * 50000) : 0);
@@ -406,6 +415,8 @@ window.BT = (() => {
     if (CASH.open[ver]) D.cash = { open: CASH.open[ver], nb: CASH.nb[ver].slice(), loan: CASH.loan[ver].slice(), sale: CASH.sale[ver].slice() };
     const drv = {};
     VES.forEach(v => { drv[v.id] = genV(ver, v); D.fleet[v.id] = fleetOf(ver, v); });
+    D.fleet0 = JSON.parse(JSON.stringify(D.fleet)); D.sale = JSON.parse(JSON.stringify(SALE[ver] || {})); D.vbv = {};
+    Object.values(D.sale).forEach(x => { const f = D.fleet[x.vid]; if (f) f[1] = Math.min(f[1], x.m); });
     VES.forEach(v => (D.v[v.id] = genT(ver, v, drv[v.id])));
     CC.forEach(c => (D.ga[c.id] = genCC(ver, c)));
     // afschrijving per schip: alleen in de maanden dat het schip in de vloot is; de bestaande dokafschrijving stopt na een nieuwe dokking
@@ -468,17 +479,21 @@ window.BT = (() => {
   // Een dokking die de vorige vervangt (instelling per soort): de afschrijving van de bestaande dokkingen stopt na de maand waarin hij
   // klaar is, en in die maand wordt de restwaarde afgeboekt: boekwaarde 1 januari (bv) − afschrijving bestaande dokkingen t/m die maand.
   // Alleen in de open maanden; in de actualmaanden staat alles al in de administratie. Zonder boekwaarde geen afboeking.
+  // Verkocht schip (5.5): na de verkoopmaand (en na de actuals) geen afschrijving meer; sold = { m, id } van de vroegste verkoop, schIn = de invoer zelf.
+  const saleOf = (D, vid) => Object.entries(D.sale || {}).filter(([, x]) => x && x.vid === vid).sort((a, b) => a[1].m - b[1].m)[0];
   function afsOf(D, vid, am) {
-    const i = (D.afs || {})[vid] || {}, o = { sch: Z(), dok: Z(), dokIn: Z(), nw: nwDock(D, vid, am), af: Z(), tot: Z(), fy: {}, bv: +i.bv || 0, stop: null };
-    M12.forEach(m => { o.sch[m] = +((i.sch || [])[m]) || 0; o.dokIn[m] = o.dok[m] = +((i.dok || [])[m]) || 0; });
+    const i = (D.afs || {})[vid] || {}, o = { sch: Z(), schIn: Z(), dok: Z(), dokIn: Z(), nw: nwDock(D, vid, am), af: Z(), tot: Z(), fy: {}, bv: +i.bv || 0, stop: null, sold: null };
+    M12.forEach(m => { o.schIn[m] = o.sch[m] = +((i.sch || [])[m]) || 0; o.dokIn[m] = o.dok[m] = +((i.dok || [])[m]) || 0; });
     const rp = Object.entries(D.dk || {}).filter(([, r]) => r && r.vid === vid && sum(r.c) && doneM(r) >= 0 && dsetD(D, r.type).repl).sort((a, b) => doneM(a[1]) - doneM(b[1]))[0];
     if (rp) {
       const e = doneM(rp[1]), st = (o.stop = { id: rp[0], type: rp[1].type, m: e, from: Math.max(e + 1, am + 1), bv: o.bv, rest: 0, over: 0 });
       for (let m = st.from; m < 12; m++) o.dok[m] = 0;
       if (o.bv > 0 && e > am) { const r = o.bv - sum(o.dok.slice(0, e + 1)); o.af[e] = st.rest = Math.max(0, r100(r)); st.over = r < 0 ? r100(-r) : 0; }
     }
+    const sl = saleOf(D, vid);
+    if (sl) { o.sold = { m: sl[1].m, id: sl[0] }; for (let m = Math.max(sl[1].m + 1, am + 1); m < 12; m++) o.sch[m] = o.dok[m] = o.nw[m] = o.af[m] = 0; }
     M12.forEach(m => (o.tot[m] = o.sch[m] + o.dok[m] + o.nw[m] + o.af[m]));
-    ['sch', 'dok', 'dokIn', 'nw', 'af', 'tot'].forEach(k => (o.fy[k] = sum(o[k])));
+    ['sch', 'schIn', 'dok', 'dokIn', 'nw', 'af', 'tot'].forEach(k => (o.fy[k] = sum(o[k])));
     return o;
   }
   const calcAfs = (ver, vid) => afsOf(data[ver], vid, amOf(ver));
@@ -633,8 +648,9 @@ window.BT = (() => {
         const c = calcCC(ver, cc.id, sc);
         for (const m of M12) ['pers', 'huis', 'ict', 'adv', 'reis', 'ovk'].forEach(k => (L[k][m] -= c[k][m]));
       }
-      const t = data[ver].top, dp = depTot(ver).tot;
-      for (const m of M12) { L.oi[m] += t.oi[m]; L.da[m] -= dp[m]; L.fi[m] += t.fi[m]; L.fe[m] -= t.fe[m]; L.fx[m] += t.fx[m]; L.tax[m] -= t.tax[m]; }
+      const t = data[ver].top, dp = depTot(ver).tot, sr = saleRes(ver);
+      L.oiSale = sr; // geheugenpost: het deel van other income dat boekresultaat op verkochte schepen is
+      for (const m of M12) { L.oi[m] += t.oi[m] + sr[m]; L.da[m] -= dp[m]; L.fi[m] += t.fi[m]; L.fe[m] -= t.fe[m]; L.fx[m] += t.fx[m]; L.tax[m] -= t.tax[m]; }
     }
     const add = (...ks) => M12.map(m => ks.reduce((s, k) => s + L[k][m], 0));
     L.net = add('hire', 'othr', 'comm', 'voy'); L.opex = add(...OPX); L.tr = add('net', 'opex');
@@ -643,6 +659,47 @@ window.BT = (() => {
     L.fin = add('fi', 'fe', 'fx'); L.ebt = add('ebit', 'fin'); L.nr = add('ebt', 'tax');
     return L;
   }
+
+  /* ---------- verkoop van schepen (5.5) ---------- */
+  // Boekwaarde van schip + dokkingen eind maand m (m = -1: 1 januari): scheepsboekwaarde 1 jan − scheepsafschrijving t/m m
+  // + dokboekwaarde (bestaande dokkingen 1 jan − afschrijving en afboeking t/m m + dokkosten t/m m − afschrijving nieuwe dokkingen t/m m)
+  function bvParts(D, ver, vid, m) {
+    const a = afsOf(D, vid, amOf(ver)), dc = Z(), to = Math.min(m, 11);
+    docks(ver, vid).forEach(r => M12.forEach(k => (dc[k] += +r.c[k] || 0)));
+    const s = k => (to < 0 ? 0 : sum(a[k].slice(0, to + 1)));
+    const dcs = to < 0 ? 0 : sum(dc.slice(0, to + 1));
+    return { ves: (+(D.vbv || {})[vid] || 0) - s('sch'), dok: a.bv - s('dok') - s('af') + dcs - s('nw') };
+  }
+  function vesBv(ver, vid, m) { const x = bvParts(data[ver], ver, vid, m); return x.ves + x.dok; }
+  // Alle verkopen van een versie met boekwaarde op de verkoopdatum en boekresultaat, gesorteerd op maand
+  function sales(ver) {
+    const D = data[ver];
+    if (!D) return [];
+    return Object.entries(D.sale || {}).filter(([, x]) => x && VES.some(v => v.id === x.vid)).map(([id, x]) => {
+      const bv = vesBv(ver, x.vid, x.m), opbr = +x.opbr || 0, kost = +x.kost || 0;
+      return { id, vid: x.vid, m: +x.m, opbr, kost, afl: +x.afl || 0, src: x.src, bv, res: opbr - kost - bv };
+    }).sort((a, b) => a.m - b.m || (a.id < b.id ? -1 : 1));
+  }
+  function saleRes(ver) { const o = Z(); sales(ver).forEach(x => { if (x.m >= 0 && x.m < 12) o[x.m] += x.res; }); return o; }
+  // Vlootperiode bij een verkoop in maand saleM (null = geen verkoop): de vlootplanning (fleet0) met het einde op de verkoopmaand
+  function fleetFor(ver, vid, saleM) {
+    const f = ((data[ver] || {}).fleet0 || {})[vid];
+    if (!f) return null;
+    if (saleM == null || saleM === '') return f.slice();
+    return +saleM < f[0] ? null : [f[0], Math.min(f[1], +saleM)];
+  }
+  // Seed scheepsboekwaarden per 1 januari. FC1: VBV0; Budget: VBV0 + de dokboekwaarde (die in het budget 0 is, zoals in 5.3).
+  // Kluut: zo gekozen dat het boekresultaat van de verkoop precies SALEDOEL is (de W&V blijft gelijk aan versie 5.4).
+  ['FC', 'BU'].forEach(ver => {
+    const D = data[ver];
+    VES.forEach((v, i) => { D.vbv[v.id] = VBV0(v, i) + (ver === 'BU' ? +(data.FC.afs[v.id] || {}).bv || 0 : 0); });
+    Object.values(D.sale).forEach(x => {
+      if (SALEDOEL[ver] == null) return;
+      D.vbv[x.vid] = 0;
+      const p = bvParts(D, ver, x.vid, x.m);
+      D.vbv[x.vid] = x.opbr - x.kost - SALEDOEL[ver] - p.ves - p.dok;
+    });
+  });
 
   // Kasprognose per kwartaal; null voor een versie zonder kasgegevens (Actual 2026)
   const hasCash = id => !!(data[id] && data[id].cash);
@@ -772,7 +829,7 @@ window.BT = (() => {
       // afschrijving loopt door op het niveau van december; dokkingen van dit jaar worden bestaande dokkingen
       D.afs[v.id] = inN ? { sch: Array(12).fill(r100(a.sch[11] || 0)), dok: Array(12).fill(r100((a.dok[11] || 0) + a.nw[11])), ...(a.bv || dkC ? { bv: Math.max(0, bv) } : {}) } : { sch: Z(), dok: Z() };
     });
-    D.dk = {};
+    D.dk = {}; D.sale = {}; D.fleet0 = clone(D.fleet);
     Object.values(D.oa || {}).forEach(r => { if (r) { r.dep = Array(12).fill(r.dep[11] || 0); r.cap = Z(); } });
     // schepen die het hele jaar varen: lege maanden krijgen de invoer van december; daarna sluiten de dagen weer (geen dokkingen gepland)
     VES.forEach(v => {
@@ -813,7 +870,7 @@ window.BT = (() => {
   function restoreVer(meta, D) {
     if (ver(meta.id)) return ver(meta.id);
     D.meth = D.meth || { v: {}, ga: {} };
-    D.dk = D.dk || {}; D.afs = D.afs || {}; D.oa = D.oa || {};
+    D.dk = D.dk || {}; D.afs = D.afs || {}; D.oa = D.oa || {}; D.sale = D.sale || {}; D.vbv = D.vbv || {}; D.fleet0 = D.fleet0 || clone(D.fleet || {});
     data[meta.id] = D;
     const v = deco({ ...meta, seed: 0 });
     VERS.push(v);
@@ -830,5 +887,5 @@ window.BT = (() => {
     return true;
   }
 
-  return { MND, DIM, LAST, M12, Z, sum, VERS, vn, ver, kind, amOf, isOpen, isFc, isBu, isAc, short, refOf, KINDN, STN, BIZ, VES, CC, ENT, ccOf, entOf, entCC, ccName, entName, DTYPE, dtype, dterm, docks, dockDays, dockOf, doneM, calcAfs, calcOa, oas, depTot, OPX, data, methOf, calcV, sumV, daysGap, balanceDays, SPECK, FYR, dockCost, TL, TLK, TIN, TOV, TSEC, TSECTOT, TSUB, CO_FEE, spanT, OPXT, calcCC, calcTop, pl, ICK, ICL, cash, hasCash, CASH, addVer, addPair, sid, restoreVer, delVer, ACTSRC, LEDGER, ledger, ledgerIn, reloadAct, GBK };
+  return { MND, DIM, LAST, M12, Z, sum, VERS, vn, ver, kind, amOf, isOpen, isFc, isBu, isAc, short, refOf, KINDN, STN, BIZ, VES, CC, ENT, ccOf, entOf, entCC, ccName, entName, DTYPE, dtype, dterm, docks, dockDays, dockOf, doneM, calcAfs, calcOa, oas, depTot, OPX, data, methOf, calcV, sumV, daysGap, balanceDays, SPECK, FYR, dockCost, TL, TLK, TIN, TOV, TSEC, TSECTOT, TSUB, CO_FEE, spanT, OPXT, calcCC, calcTop, pl, ICK, ICL, cash, hasCash, CASH, addVer, addPair, sid, restoreVer, delVer, ACTSRC, LEDGER, ledger, ledgerIn, reloadAct, GBK, sales, saleRes, vesBv, fleetFor };
 })();
