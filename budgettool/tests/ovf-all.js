@@ -1,7 +1,7 @@
 // Overflow op alle routes, per breedte en taal
 const { chromium } = require('playwright');
 const fontroute = require('./lib/fontroute');
-const ROUTES = 'start,schepen,ga,dokken,afs,overig,pl,kpi,kas,schip,kostenplaats,fte,afwijking,verkenner,scenario,trend,presentatie,export,ronde,proces,checks,status,log,beheer,begrippen,release,principes'.split(',');
+const ROUTES = 'start,schepen,ga,dokken,afs,overig,bal,pl,kpi,kas,schip,kostenplaats,fte,afwijking,verkenner,scenario,trend,presentatie,export,ronde,proces,checks,status,log,beheer,begrippen,release,principes'.split(',');
 (async () => {
   const b = await chromium.launch(); let bad = 0, n = 0;
   for (const W of [400, 720, 1100, 1440]) for (const lang of ['nl', 'en']) {

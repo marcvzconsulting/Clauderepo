@@ -9,7 +9,7 @@ const fontroute = require('./lib/fontroute');
   const errs = [];
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', e => errs.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
-  const routes = (process.env.R || 'start,schepen,ga,dokken,afs,overig,pl,kpi,kas,schip,kostenplaats,fte,afwijking,verkenner,scenario,trend,presentatie,export,ronde,proces,checks,status,log,beheer,begrippen,release,principes').split(',');
+  const routes = (process.env.R || 'start,schepen,ga,dokken,afs,overig,bal,pl,kpi,kas,schip,kostenplaats,fte,afwijking,verkenner,scenario,trend,presentatie,export,ronde,proces,checks,status,log,beheer,begrippen,release,principes').split(',');
   await page.goto('file://' + dir + '/index.html#start');
   await page.waitForTimeout(300);
   for (const r of routes) {
