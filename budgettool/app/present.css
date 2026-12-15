@@ -54,16 +54,6 @@
 .ps-bx li::marker{color:#1C1B57}
 .ps-panel{background:#F3F5F9;padding:1.5cqw}
 .ps-tbw{overflow:hidden}
-.ps-tb{width:100%;border-collapse:collapse;table-layout:fixed;color:#1F2433;font-variant-numeric:tabular-nums}
-.ps-tb th,.ps-tb td{padding:0 .5em;text-align:left;border-bottom:1px solid #D5DAE3;overflow:hidden;vertical-align:middle;line-height:1.25;white-space:normal}
-.ps-tb th{color:#5B6475;font-weight:700;border-bottom:1.5px solid #1F2433}
-.ps-tb .r{text-align:right;white-space:nowrap}
-.ps-tb .b{font-weight:700}
-.ps-tb .pos{color:#1F70C1}
-.ps-tb .neg{color:#C4320A}
-.ps-tb .mut{color:#5B6475;font-style:italic}
-.ps-tb tr.t1 td{border-top:1px solid #1F2433}
-.ps-tb tr.t2 td{border-top:2px solid #1F2433;font-weight:700}
 .ps-kpi{background:#F3F5F9;border:1px solid #D5DAE3;padding:1.05cqw 1.3cqw;display:flex;flex-direction:column;gap:.25cqw;overflow:hidden}
 .ps-kpi .l{color:#5B6475;font-weight:700}
 .ps-kpi .v{font-weight:700;line-height:1.1}
@@ -105,3 +95,6 @@
   .ps-panel{padding:1.2cqw}}
 .pe-h1 .info{font:600 12px/1 var(--num);width:22px;height:22px;vertical-align:.35em}
 .pe-dlw{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+/* 5.6: eigen tabel — waarschuwing als de tabel niet op de slide past, en de badge in de slidelijst */
+.pe-warn{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+.pe-fitb{flex:none;align-self:center;margin-left:auto}

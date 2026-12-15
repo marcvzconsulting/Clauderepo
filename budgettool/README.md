@@ -2,7 +2,7 @@
 
 Klikbaar prototype van een budget-, forecast- en rapportagetool voor een **fictieve** rederij, in het Nederlands en Engels. Alle schepen, mensen, entiteiten en cijfers zijn verzonnen; het scherm toont dat met de chip "Fictieve cijfers". Dit prototype staat los van de Helder CFO Cockpit in de rest van deze repository.
 
-Versie in deze map: **5.5**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
+Versie in deze map: **5.6**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
 
 ## Openen
 
@@ -28,6 +28,7 @@ De scripts laden in deze volgorde (zie `index.html`):
 | `rapport.js` | Rapporten en analyses (W&V, vloot-KPI's, balans en kasstroom, afwijkingen, verkenner, scenario's, trend) |
 | `proces.js` | Ronde & goedkeuring, proces & checklist, checks, status & verschillen, logboek, beheer |
 | `excel.js` | Excel-sjablonen per onderdeel (download en upload) en de Excel-export |
+| `tabellen.js` | Tabellen bouwen: eigen rapporttabellen in de huisstijl (model, opslag `bt-tab-1`, scherm met slepen, HTML, PowerPoint en tekst voor Excel), ook gebruikt door de tabelslides (`APP.TB`) |
 | `present.js` | Presentaties en PowerPoint-export |
 | `boot.js` | Start de app |
 
@@ -51,6 +52,7 @@ npm install          # lokale kopieën van de CDN-bibliotheken; Playwright zelf 
 bash run.sh          # alle tests, per test de laatste regels
 node v6-smoke.js     # één test
 node bal-engine-test.js   # balans en kasstroom: ook bal-ui-test, bal-snap-test, bal-rap-test en bal-xls-pres-test
+node tab-test.js slepen  # Tabellen bouwen, één sectie (zonder argument alle secties)
 R=bal,kas node shot.js   # screenshots op 400/720/1100/1440, licht (NL) en donker (EN), in tests/out/shots
 ```
 

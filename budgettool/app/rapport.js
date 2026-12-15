@@ -65,7 +65,7 @@
   // Kostenplaatsen achter een filter: 'cc:<id>', 'ent:<entiteit>', 'all' of 'grp' (alle); null = geen kostenplaatsfilter
   const ccsOf = f => (f.startsWith('cc:') ? [f.slice(3)] : f.startsWith('ent:') ? entCCs(f.slice(4)) : f === 'all' || f === 'grp' ? CC.map(c => c.id) : null);
   const fname = f => (f === 'all' ? L('Groep', 'Group') : f === 'grp' ? L('Groep (G&A, overig)', 'Group (G&A, other)') : f === 'top' ? L('Overige posten en afschrijvingen', 'Other items and depreciation') : f.startsWith('cc:') ? ccName(f.slice(3)) : f.startsWith('ent:') ? entLbl(f.slice(4)) : A.ves(f) ? A.ves(f).naam : A.bizName(f));
-  const ROUTEN = { pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Balans & kasstroom', 'Balance sheet & cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
+  const ROUTEN = { tabellen: ['Tabellen bouwen', 'Build tables'], pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Balans & kasstroom', 'Balance sheet & cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
   const routeName = r => (ROUTEN[r] ? L(...ROUTEN[r]) : r);
 
   // Rekenresultaten per tekenbeurt bewaren (de rekenkern rekent elke keer alles door)
@@ -1174,7 +1174,7 @@
   const toIdx = s => String(s).split(',').map(Number);
   const yr = ver => (B.ver(ver) || {}).jaar || '';
   const mlong = m => A.MLONG[I.lang][m];
-  const CXR = ['pl', 'kpi', 'kas', 'schip', 'kostenplaats', 'fte', 'afwijking', 'verkenner', 'trend', 'scenario'];
+  const CXR = ['pl', 'kpi', 'kas', 'schip', 'kostenplaats', 'fte', 'afwijking', 'verkenner', 'trend', 'scenario', 'tabellen'];
   const DRR = ['pl', 'kpi', 'afwijking', 'verkenner']; // schermen met het uitsplitsingspaneel
   function perLbl(idx, ver) {
     const y = yr(ver), P = per(), k = ix(idx), q = [0, 1, 2, 3].find(x => k === ix([x * 3, x * 3 + 1, x * 3 + 2]));
@@ -1540,7 +1540,8 @@
       c.dataset.act = 'rcx'; c.dataset.cx = ['bal', ...c.dataset.bx.split(':'), t.dataset.bver, t.dataset.bcmp || ''].join('|'); c.tabIndex = -1;
     });
     $$(onBal ? '#view table[data-sheet]' : '#view table').forEach(t => {
-      if (!onBal) t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
+      // Eigen tabellen (table.tb) hebben per cel een eigen uitleg of geen: de algemene uitleg zou de bekeken versies noemen, niet die van de kolom
+      if (!onBal && !t.classList.contains('tb')) t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
       const first = t.querySelector('td[data-act="rcx"]');
       if (first) first.tabIndex = 0;
     });
@@ -1732,5 +1733,7 @@
 
   /* ---------- voor de presentatiemodule ---------- */
   // A.R.bridge(from, to, flt, idx) → stappen; A.R.waterfall(stappen, {noAct}) → fn(breedte) die een SVG-tekst geeft
-  A.R = { bridge, bridgeTitle, waterfall, lineChart, colTicks, mv, MM, fteOf, PLR, PLN, LEAFN, KPIM, plLines, variances, vmk, sv, vw, cmp, third, drOpen, go2, nice, hatchDef };
+  A.R = { bridge, bridgeTitle, waterfall, lineChart, colTicks, mv, MM, fteOf, PLR, PLN, LEAFN, KPIM, plLines, variances, vmk, sv, vw, cmp, third, drOpen, go2, nice, hatchDef,
+    // versie 5.6: voor Tabellen bouwen (tabellen.js)
+    PLALL, rn, cxa, ix, fname, lvlOf, fresh };
 })();
