@@ -103,10 +103,11 @@ window.APP = (() => {
     ...ENT.map(e => ({ id: e.id, naam: `${e.id} ${e.naam}`, soort: 'Entiteit', wie: e.wie, go: 'ga' })),
     { id: 'dock', naam: 'Dokkingen', soort: 'Groep', wie: 'Erik Bos', go: 'dokken' },
     { id: 'afs', naam: 'Afschrijvingen & activa', soort: 'Groep', wie: 'Thomas de Graaf', go: 'afs' },
-    { id: 'top', naam: 'Overige posten', soort: 'Groep', wie: 'Sanne Visser', go: 'overig' }
+    { id: 'top', naam: 'Overige posten', soort: 'Groep', wie: 'Sanne Visser', go: 'overig' },
+    { id: 'bal', naam: 'Balans & kasstroom', soort: 'Groep', wie: 'Thomas de Graaf', go: 'bal' }
   ];
   I.add({
-    Entiteit: 'Entity', Dokkingen: 'Drydockings', 'Afschrijvingen & activa': 'Depreciation & assets',
+    Entiteit: 'Entity', Dokkingen: 'Drydockings', 'Afschrijvingen & activa': 'Depreciation & assets', 'Balans & kasstroom': 'Balance sheet & cash flow',
     // dokkingen, afschrijvingen en overige activa (regelnamen en logboek, opslag in het Nederlands)
     Dokkosten: 'Drydock cost', 'Dokdagen totaal': 'Drydock days total', 'Dokkosten totaal': 'Drydock cost total', 'Komt uit Dokkingen': 'Comes from Drydockings',
     'Soort dokking': 'Type of drydocking', 'Dokregel toegevoegd': 'Drydock line added', 'Dokregel verwijderd': 'Drydock line deleted', 'Dokregel teruggezet': 'Drydock line restored',
@@ -133,7 +134,7 @@ window.APP = (() => {
       TNK: { st: 'open' }, OSV: { st: 'ingediend', t: '12 apr 11:10', wie: 'Pieter Hoekstra' }, ERV: { st: 'goedgekeurd', t: '10 apr 11:30', wie: 'Sanne Visser' }, CTV: { st: 'open' },
       H10: { st: 'goedgekeurd', t: '9 apr 14:00', wie: 'Sanne Visser' },
       S20: { st: 'teruggestuurd', t: '12 apr 15:30', wie: 'Sanne Visser', note: 'ICT-licenties staan ook op 0300 Finance & Control. Graag corrigeren.' },
-      C30: { st: 'open' }, P40: { st: 'ingediend', t: '10 apr 10:02', wie: 'Iris Koster' }, dock: { st: 'open' }, afs: { st: 'open' }, top: { st: 'open' }
+      C30: { st: 'open' }, P40: { st: 'ingediend', t: '10 apr 10:02', wie: 'Iris Koster' }, dock: { st: 'open' }, afs: { st: 'open' }, top: { st: 'open' }, bal: { st: 'open' }
     }, BU: Object.fromEntries(UNITS.map(u => [u.id, { st: 'goedgekeurd', t: '11 dec 16:20', wie: 'Sanne Visser' }])), PY: {} },
     CM: {
       'v:6201': { t: 'Charter liep eind januari af; tot juni spotinzet tegen een lager tarief en meer idle-dagen in de winter.', wie: 'Pieter Hoekstra', op: '12 apr 10:40' },
@@ -166,7 +167,7 @@ window.APP = (() => {
     SNAP: [], STAMP: { xls: null }, PROC: {}, XL: {}
   };
   const S = {
-    role: 'beheer', ver: 'FC', cmp: 'BU', per: 'FY', uitleg: true, cmpRows: false, biz: 'TNK', vid: '6103', cc: 'S20-0400', route: 'start', afsTab: 'v', afsBiz: 'TNK',
+    role: 'beheer', ver: 'FC', cmp: 'BU', per: 'FY', uitleg: true, cmpRows: false, biz: 'TNK', vid: '6103', cc: 'S20-0400', route: 'start', afsTab: 'v', afsBiz: 'TNK', balPer: 'Q',
     tbl: {}, saved: null, gctx: null, nextFocus: null,
     vview: 'ov', vtot: false, vq: '', vflag: false, vsort: { k: 'id', d: 1 } // schepen: overzicht of één schip, Totaal, zoeken, sorteren
   };
@@ -208,6 +209,10 @@ window.APP = (() => {
     try {
       const x = migrate(JSON.parse(localStorage.getItem(KEY) || 'null'));
       if (!x || x.v !== 2) return;
+      // balans (5.5): opslag zonder balans is van vóór 5.5; de overige activa van de seed bewaren voor hun balansregel en boekwaarde
+      const old = {}, seedOa = {};
+      Object.values(x.data || {}).forEach(d => { if (d) delete d.cash; }); // de kasprognose per kwartaal van vóór 5.5 vervalt
+      Object.keys(x.data || {}).forEach(id => { old[id] = !(x.data[id] || {}).bal; if (B.data[id]) seedOa[id] = JSON.parse(JSON.stringify(B.data[id].oa || {})); });
       (x.vers || []).forEach(m => {
         const v = B.ver(m.id);
         if (v) { if (v.seed) Object.assign(v, { st: m.st, deadline: m.deadline, units: m.units || null }); }
@@ -220,6 +225,12 @@ window.APP = (() => {
       if (Array.isArray(x.SCN)) ST.SCN = x.SCN;
       if (Array.isArray(x.SNAP)) ST.SNAP = x.SNAP;
       if (x.sync) { B.LEDGER.synced = true; if (x.actT) B.LEDGER.act = x.actT; }
+      B.VERS.forEach(v => { if (x.data && x.data[v.id]) B.balMigrate(v.id, { old: old[v.id], seedOa: seedOa[v.id], synced: B.LEDGER.synced }); });
+      // opslag van vóór 5.5: Balans & kasstroom krijgt de beginopname van de ronde (de balans is dan nog die uit de seed)
+      if (ST.SNAP.length && B.hasBal('FC') && inRound('bal', 'FC') && !ST.SNAP.some(s => s.unit === 'bal' && s.ver === 'FC')) {
+        ST.SNAP.push({ id: 'seed-s-bal', ver: 'FC', unit: 'bal', t: '8 apr 09:00', wie: 'Sanne Visser', kind: 'start', note: 'Ronde geopend', ...snapData('bal', 'FC') });
+        ST.SNAP.sort((a, b) => tkey(b.t) - tkey(a.t));
+      }
       if (USERS[x.role]) S.role = x.role;
       S.uitleg = x.uitleg !== false;
       if (B.ver(x.ver)) S.ver = x.ver;
@@ -338,6 +349,7 @@ window.APP = (() => {
     const add = r => { out.err.push(...r.err); out.warn.push(...r.warn); };
     if (isBiz(uid)) VES.filter(v => v.biz === uid && B.data[ver].fleet[v.id]).forEach(v => add(checkVessel(v.id, ver)));
     else if (isEnt(uid)) B.entCC(uid).forEach(c => add(checkCC(c.id, ver)));
+    else if (uid === 'bal' && window.APP && window.APP.checkBal) { const r = window.APP.checkBal(ver); add({ err: r.err, warn: r.warn.concat(r.info.map(x => ({ ...x, info: 1 }))) }); }
     add(dqUnit(uid, ver));
     return out;
   }
@@ -357,6 +369,7 @@ window.APP = (() => {
     if (isEnt(uid)) return B.entCC(uid).reduce((s, c) => s + B.calcCC(ref, c.id).fy.tot - B.calcCC(ver, c.id).fy.tot, 0);
     if (uid === 'dock') { const t = x => B.docks(x).reduce((a, d) => a + sum(d.c), 0); return t(ref) - t(ver); }
     if (uid === 'afs') { const t = x => sum(B.depTot(x).tot); return t(ref) - t(ver); }
+    if (uid === 'bal') { const t = x => (B.balClose(x) || { cash: 0 }).cash; return t(ver) - t(ref); } // kas eind jaar
     const t = x => { const o = B.data[x].top; return sum(o.oi) + sum(o.fi) - sum(o.fe) + sum(o.fx) - sum(o.tax); };
     return t(ver) - t(ref);
   }
@@ -422,9 +435,22 @@ window.APP = (() => {
       // na een vervangende dokking is de afschrijving van de bestaande dokkingen geen invoer meer (de tool zet hem op 0)
       VES.filter(v => D.fleet[v.id] || sum(B.calcAfs(ver, v.id).tot)).forEach(v => { const st = B.calcAfs(ver, v.id).stop; AFROWS.filter(r => r.in).forEach(r => { mk('afs', v.id, v.naam, r, ['afs', v.id, r.k], inFl(D, v.id)); if (r.k === 'dok' && st) for (let m = st.from; m < 12; m++) out[out.length - 1].ed[m] = false; }); });
       B.oas(ver).forEach(x => OAROWS.forEach(r => mk('oa', x.id, x.naam, r, ['oa', x.id, r.k], () => true, meta('oa', x))));
+    } else if (uid === 'bal' && D.bal && D.bal.open) {
+      // invoer per maand (kaarten 2, 3, 5, 6) en de standen van het werkkapitaal (kaart 4: null = berekend)
+      B.FLOWK.forEach(k => mk('bal', 'bal', 'Balans & kasstroom', BALROW[k], ['bal', k], () => true));
+      B.WCK.forEach(k => {
+        const a = (D.bal.wc || {})[k] || [], path = ['bal', 'wc', k];
+        out.push({ key: path.join(':'), path, kind: 'bal', sid: 'bal', obj: 'Balans & kasstroom', r: BALROW['wc:' + k], regel: BALROW['wc:' + k].l, unit: 'USD', ov: 1, vals: M12.map(m => (a[m] == null || a[m] === '' ? null : +a[m])), act: M12.map(m => m <= am), na: M12.map(() => false), ed: M12.map(m => ed && m > am) });
+      });
     }
     return out;
   }
+  // Regels van Balans & kasstroom (invoer); de regelnamen van het werkkapitaal zijn de Engelse balansregels. st = stand (jaar = december)
+  const BALROW = {
+    capex: { k: 'capex', l: 'Nieuwbouw en overige vlootinvesteringen', u: 'USD' }, repay: { k: 'repay', l: 'Aflossing', u: 'USD' }, loan: { k: 'loan', l: 'Nieuwe leningen', u: 'USD' },
+    div: { k: 'div', l: 'Dividend', u: 'USD' }, eqo: { k: 'eqo', l: 'Overige mutaties eigen vermogen', u: 'USD', neg: 1 }, restr: { k: 'restr', l: 'Niet vrij beschikbare kas', u: 'USD', st: 1 }, cont: { k: 'cont', l: 'Contingency reserve', u: 'USD', st: 1 }
+  };
+  B.WCK.forEach(k => { BALROW['wc:' + k] = { k, l: (B.BSL.find(r => r.k === k) || {}).l || k, u: 'USD', lit: 1, ov: 1 }; });
   // Gegevens van een dokregel of activum, ook als hij in de bekeken versie niet (meer) bestaat
   function listMeta(g, id) {
     const hit = [S.ver, ...B.VERS.map(v => v.id)].map(v => ((B.data[v] || {})[g] || {})[id]).find(Boolean);
@@ -436,6 +462,8 @@ window.APP = (() => {
   function rowMeta(key) {
     const p = key.split(':'), kind = p[0] === 'ga' ? 'cc' : p[0];
     if (kind === 'v' && p[2] === 'ov') { const r = VROW[p[3]] || { k: p[3], l: p[3], u: 'USD' }; return { kind, sid: p[1], obj: (ves(p[1]) || {}).naam || p[1], regel: r.l, r, path: ['v', p[1], 'ov', p[3]], ov: 1 }; }
+    if (kind === 'sale') { const x = listMeta('sale', p[1]), k = p[2] || 'naam', regel = SCREG[k] || k; return { kind, sid: p[1], obj: x ? (ves(x.vid) || {}).naam || x.vid : p[1], regel, r: { k, l: regel, u: k === 'm' ? '' : 'USD' }, path: ['sale', p[1], k] }; }
+    if (kind === 'bal') { const wc = p[1] === 'wc', r = BALROW[wc ? 'wc:' + p[2] : p[1]] || { k: p[p.length - 1], l: p[p.length - 1], u: 'USD' }; return { kind, sid: 'bal', obj: 'Balans & kasstroom', regel: r.l, r, path: p.slice(), ...(wc ? { ov: 1 } : {}) }; }
     const sid = kind === 'top' ? 'top' : p[1], k = kind === 'top' ? p[1] : p[2];
     const rows = { v: VROWS, cc: GROWS, top: TROWS, dk: DKROWS, afs: AFROWS, oa: OAROWS }[kind] || [];
     let r = rows.find(x => x.k === k);
@@ -467,8 +495,17 @@ window.APP = (() => {
     });
     const o = { d, mt: methFor(uid, ver), rm };
     if (uid === 'afs' && D) o.sc = scData(ver);
+    if (uid === 'bal' && D && D.bal) {
+      o.sc = { 'bal:min': +D.bal.min || 0 };
+      Object.entries(D.sale || {}).forEach(([id, x]) => {
+        if (!x) return;
+        rm[`sale:${id}`] = { vid: x.vid, m: +x.m, opbr: +x.opbr || 0, kost: +x.kost || 0, afl: +x.afl || 0, src: x.src };
+        SALEK.forEach(k => (o.sc[`sale:${id}:${k}`] = k === 'm' ? +x.m : +x[k] || 0));
+      });
+    }
     return o;
   };
+  const SALEK = ['m', 'opbr', 'kost', 'afl'];
   // Instellingen van Afschrijvingen & activa in een momentopname (sc): boekwaarde bestaande dokkingen per schip ('afs:<schip>:bv')
   // en per soort dokking de termijn ('dset:<soort>:mnd') en of hij de vorige dokking vervangt ('dset:<soort>:repl', 1/0)
   function scData(ver) {
@@ -478,15 +515,28 @@ window.APP = (() => {
     return o;
   }
   // Een instelling als tekstregel: objectnaam, regel (opslag NL) en de waarde als tekst
-  const SCREG = { bv: 'Boekwaarde bestaande dokkingen 1 jan', mnd: 'Afschrijvingstermijn', repl: 'Vervangt vorige dokking' };
+  const SCREG = { bv: 'Boekwaarde bestaande dokkingen 1 jan', mnd: 'Afschrijvingstermijn', repl: 'Vervangt vorige dokking',
+    min: 'Minimale liquiditeit', m: 'Verkoopmaand', opbr: 'Opbrengst', kost: 'Commissie en kosten', afl: 'Aflossing bij verkoop' };
   const scMeta = key => {
     const [g, id, k] = key.split(':'), regel = SCREG[k] || k;
+    if (g === 'bal') return { kind: 'bal', sid: 'bal', obj: 'Balans & kasstroom', regel: SCREG[id] || id, r: { k: id, l: SCREG[id] || id, u: 'USD' }, path: ['bal', id] };
+    if (g === 'sale') return rowMeta(key);
     return { kind: g, sid: id, obj: g === 'afs' ? (ves(id) || {}).naam || id : B.dtype(id).naam, regel, r: { k, l: regel, u: '' }, path: [g, id, k] };
   };
-  const scTxt = (key, v) => { const k = key.split(':').pop(); return v == null ? '–' : k === 'bv' ? F.n(+v || 0) : k === 'mnd' ? `${v} maanden` : v ? 'ja' : 'nee'; };
+  const scTxt = (key, v) => { const k = key.split(':').pop(); return v == null ? '–' : k === 'm' ? I.M.nl[+v] || '–' : SCNUM.includes(k) ? F.n(+v || 0) : k === 'mnd' ? `${v} maanden` : v ? 'ja' : 'nee'; };
+  const SCNUM = ['bv', 'min', 'opbr', 'kost', 'afl'];
+  // Korte omschrijving van een verkoop (opslag in het Nederlands): schip · maand · opbrengst
+  const saleDesc = x => `${(ves(x.vid) || {}).naam || x.vid} · ${I.M.nl[+x.m] || ''} · ${F.n(+x.opbr || 0)}`;
   // Wijziging om een instelling terug te zetten (voor herstel); null als hij al gelijk is
   function scChange(ver, key, v, uid) {
     const D = B.data[ver], m = scMeta(key), k = m.r.k;
+    if (m.kind === 'bal') { const cur = +((D.bal || {})[k]) || 0; return cur === +v ? null : { path: ['bal', k], v: +v || 0, unit: uid, obj: m.obj, regel: m.regel, m: null, fmt: n => F.n(+n || 0) }; }
+    if (m.kind === 'sale') {
+      const x = (D.sale || {})[m.sid]; // een verkoop die nu niet bestaat komt als geheel terug (rm)
+      if (!x || (k === 'm' ? +x.m : +x[k] || 0) === +v) return null;
+      return k === 'm' ? { path: ['sale', m.sid, 'm'], v: +v, unit: uid, obj: m.obj, regel: m.regel, m: +v, van: scTxt(key, +x.m), naar: scTxt(key, +v) }
+        : { path: ['sale', m.sid, k], v: +v || 0, unit: uid, obj: m.obj, regel: m.regel, m: +x.m, fmt: n => F.n(+n || 0) };
+    }
     if (k === 'bv') { const cur = +((D.afs || {})[m.sid] || {}).bv || 0; return cur === +v ? null : { path: ['afs', m.sid, 'bv'], v: Math.round(+v || 0), unit: uid, obj: m.obj, regel: m.regel, m: null, fmt: n => F.n(+n || 0) }; }
     const x = B.dterm(ver, m.sid), cur = k === 'mnd' ? +x.mnd : x.repl ? 1 : 0;
     if (cur === +v) return null;
@@ -527,10 +577,11 @@ window.APP = (() => {
       const head = [];
       Object.keys({ ...(a.rm || {}), ...(b.rm || {}) }).forEach(k => {
         const x = (a.rm || {})[k], y = (b.rm || {})[k], g = k.split(':')[0], meta = rowMeta(k + ':' + (g === 'dk' ? 'type' : 'naam'));
-        const desc = r => (g === 'dk' ? `${I.nl(B.dtype(r.type).naam)}${r.note ? ' · ' + r.note : ''}` : `${r.naam} · ${r.ent}`);
+        const desc = r => (g === 'dk' ? `${I.nl(B.dtype(r.type).naam)}${r.note ? ' · ' + r.note : ''}` : g === 'sale' ? saleDesc(r) : `${r.naam} · ${r.ent}`);
+        const RG = { dk: ['Dokregel toegevoegd', 'Dokregel verwijderd'], oa: ['Activum toegevoegd', 'Activum verwijderd'], sale: ['Verkoop toegevoegd', 'Verkoop verwijderd'] }[g] || ['Toegevoegd', 'Verwijderd'];
         if (x && y && g === 'dk' && x.type !== y.type) head.push({ key: k + ':type', ...meta, m: null, old: I.nl(B.dtype(x.type).naam), nu: I.nl(B.dtype(y.type).naam), d: 0, txt: 1 });
-        else if (!x && y && a.rm) head.push({ key: k + ':add', ...meta, regel: g === 'dk' ? 'Dokregel toegevoegd' : 'Activum toegevoegd', m: null, old: '–', nu: desc(y), d: 0, txt: 1 });
-        else if (x && !y && b.rm) head.push({ key: k + ':del', ...meta, regel: g === 'dk' ? 'Dokregel verwijderd' : 'Activum verwijderd', m: null, old: desc(x), nu: '–', d: 0, txt: 1 });
+        else if (!x && y && a.rm) head.push({ key: k + ':add', ...meta, regel: RG[0], m: null, old: '–', nu: desc(y), d: 0, txt: 1 });
+        else if (x && !y && b.rm) head.push({ key: k + ':del', ...meta, regel: RG[1], m: null, old: desc(x), nu: '–', d: 0, txt: 1 });
       });
       // instellingen (boekwaarde, termijn, vervanging): alleen als beide momentopnamen ze hebben (vanaf versie 5.4)
       if (a.sc && b.sc) Object.keys({ ...a.sc, ...b.sc }).forEach(key => {
@@ -579,7 +630,7 @@ window.APP = (() => {
         const fl = fvid ? B.data[s.ver].fleet[fvid] : [0, 11];
         M12.forEach(m => {
           if (m <= am || !fl || m < fl[0] || m > fl[1]) return;
-          if (meta.ov) ch.push({ path: [...meta.path, m], v: val[m] == null ? undefined : +val[m], unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => (x == null ? 'berekend' : F.n(x)) });
+          if (meta.ov) ch.push({ path: [...meta.path, m], v: val[m] == null ? (meta.kind === 'bal' ? null : undefined) : +val[m], unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => (x == null ? 'berekend' : F.n(x)) });
           else ch.push({ path: [...meta.path, m], v: +val[m] || 0, unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => F.n(x, meta.r.dec || 0) });
         });
       });
@@ -591,7 +642,27 @@ window.APP = (() => {
           M12.forEach(m => { if (m > am && m >= fl[0] && m <= fl[1] && ov[K][m] != null && ov[K][m] !== '') ch.push({ path: ['v', v.id, 'ov', K, m], v: undefined, unit: s.unit, obj: v.naam, regel: VROW[K].l, m, fmt: x => (x == null ? 'berekend' : F.n(x)) }); });
         });
       });
+      // verkopen (Balans & kasstroom): die er toen wel waren en nu niet komen terug; die er toen niet waren verdwijnen (niet in de actuals)
+      if (s.unit === 'bal' && s.rm) {
+        const cur = D.sale || {};
+        Object.entries(rmS).filter(([k]) => k.startsWith('sale:')).forEach(([k, x]) => {
+          const id = k.slice(5);
+          if (cur[id] || +x.m <= am) return;
+          ch.push({ path: ['sale', id], v: { vid: x.vid, m: +x.m, opbr: +x.opbr || 0, kost: +x.kost || 0, afl: +x.afl || 0, src: x.src }, unit: 'bal', obj: (ves(x.vid) || {}).naam || x.vid, regel: 'Verkoop teruggezet', m: +x.m, van: '–', naar: saleDesc(x), fmt: String });
+        });
+        Object.entries(cur).forEach(([id, x]) => {
+          if (!x || rmS[`sale:${id}`] || +x.m <= am) return;
+          ch.push({ path: ['sale', id], v: undefined, unit: 'bal', obj: (ves(x.vid) || {}).naam || x.vid, regel: 'Verkoop verwijderd', m: +x.m, van: saleDesc(x), naar: '–', fmt: String });
+        });
+      }
       Object.entries(s.sc || {}).forEach(([key, v]) => { if (key.startsWith('dset:') && !USERS[S.role].admin) return; const c = scChange(s.ver, key, v, s.unit); if (c) ch.push(c); });
+      // de vlootperiode volgt de verkopen na herstel: einde op de vroegste verkoopmaand, zonder verkoop de vlootplanning
+      if (s.unit === 'bal') {
+        const fin = { sale: JSON.parse(JSON.stringify(D.sale || {})) };
+        ch.filter(c => c.path[0] === 'sale').forEach(c => setP(fin, c.path, c.v));
+        const vids = new Set([...Object.values(D.sale || {}), ...Object.values(fin.sale)].filter(Boolean).map(x => x.vid));
+        vids.forEach(vid => { const ms = Object.values(fin.sale).filter(x => x && x.vid === vid).map(x => +x.m); ch.push({ path: ['fleet', vid], v: B.fleetFor(s.ver, vid, ms.length ? Math.min(...ms) : null), quiet: 1 }); });
+      }
       const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
       const real = ch.filter(c => !same(getP(D, c.path), c.v)), n = real.filter(c => !c.quiet).length;
       if (!real.length) { toast(L('Deze momentopname is gelijk aan de huidige invoer', 'This snapshot equals the current input')); return 0; }
@@ -794,8 +865,8 @@ window.APP = (() => {
   // Zolang V.<route> ontbreekt, toont de schil een nette 'wordt gebouwd'-pagina (tekst in SOON).
   const NAV = [
     ['start', ['Start', 'Home'], 'home', [['start', ['Start', 'Home'], 'home']]],
-    ['plan', ['Plannen', 'Plan'], 'edit', [['schepen', ['Schepen', 'Vessels'], 'ship'], ['ga', ['G&A per entiteit', 'G&A by entity'], 'people', ['G&A', 'G&A']], ['dokken', ['Dokkingen', 'Drydockings'], 'wrench', ['Dokken', 'Drydocks']], ['afs', ['Afschrijvingen & activa', 'Depreciation & assets'], 'dep', ['Afschrijving', 'Depreciation']], ['overig', ['Overige posten', 'Other items'], 'list', ['Overig', 'Other']]]],
-    ['rap', ['Rapporten', 'Reports'], 'table', [['pl', ['Winst & verlies', 'Profit & loss'], 'table', ['W&V', 'P&L']], ['kpi', ["Vloot-KPI's", 'Fleet KPIs'], 'gauge'], ['kas', ['Kasstroom', 'Cash flow'], 'cash'], ['schip', ['Per schip', 'By vessel'], 'ship'], ['kostenplaats', ['Per kostenplaats', 'By cost centre'], 'people'], ['fte', ['FTE', 'FTE'], 'badge']]],
+    ['plan', ['Plannen', 'Plan'], 'edit', [['schepen', ['Schepen', 'Vessels'], 'ship'], ['ga', ['G&A per entiteit', 'G&A by entity'], 'people', ['G&A', 'G&A']], ['dokken', ['Dokkingen', 'Drydockings'], 'wrench', ['Dokken', 'Drydocks']], ['afs', ['Afschrijvingen & activa', 'Depreciation & assets'], 'dep', ['Afschrijving', 'Depreciation']], ['overig', ['Overige posten', 'Other items'], 'list', ['Overig', 'Other']], ['bal', ['Balans & kasstroom', 'Balance sheet & cash flow'], 'scale', ['Balans', 'Balance']]]],
+    ['rap', ['Rapporten', 'Reports'], 'table', [['pl', ['Winst & verlies', 'Profit & loss'], 'table', ['W&V', 'P&L']], ['kpi', ["Vloot-KPI's", 'Fleet KPIs'], 'gauge'], ['kas', ['Balans & kasstroom', 'Balance sheet & cash flow'], 'cash', ['Balans & kas', 'BS & cash']], ['schip', ['Per schip', 'By vessel'], 'ship'], ['kostenplaats', ['Per kostenplaats', 'By cost centre'], 'people'], ['fte', ['FTE', 'FTE'], 'badge']]],
     ['ana', ['Analyseren', 'Analyse'], 'bars', [['afwijking', ['Afwijkingen', 'Variances'], 'bars'], ['verkenner', ['Verkenner', 'Explorer'], 'search'], ['scenario', ["Scenario's", 'Scenarios'], 'sliders'], ['trend', ['Trend & nauwkeurigheid', 'Trend & accuracy'], 'trend', ['Trend', 'Trend']]]],
     ['pres', ['Presenteren & export', 'Present & export'], 'slides', [['presentatie', ['Presentatie maken', 'Build a presentation'], 'slides', ['Presentatie', 'Presentation']], ['export', ['Excel-export', 'Excel export'], 'download', ['Excel', 'Excel']]]],
     ['pro', ['Proces', 'Process'], 'flow', [['ronde', ['Ronde & goedkeuring', 'Cycle & approval'], 'flow', ['Ronde', 'Cycle']], ['proces', ['Proces & checklist', 'Process & checklist'], 'check', ['Checklist', 'Checklist']], ['checks', ['Checks', 'Checks'], 'shield'], ['status', ['Status & verschillen', 'Status & differences'], 'layers', ['Verschillen', 'Differences']], ['log', ['Logboek', 'Change log'], 'history']]],
@@ -830,6 +901,7 @@ window.APP = (() => {
     table: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14',
     gauge: 'M12 14l4-4M3.5 18a9 9 0 1 1 17 0',
     cash: 'M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+    scale: 'M12 3v18M7 21h10M4 7h16M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z',
     bars: 'M4 20V10M9 20V6M14 20v-8M19 20V4',
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
     sliders: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
@@ -1094,6 +1166,8 @@ window.APP = (() => {
     const nm = B.dtype(st.type).naam, rest = st.rest ? L(`afboeking restwaarde ${F.n(st.rest)} in ${MND[st.m]}`, `write-off of residual value ${F.n(st.rest)} in ${MND[st.m]}`) : st.over ? L(`geen restwaarde: al ${F.n(st.over)} meer afgeschreven dan de boekwaarde`, `no residual value: already ${F.n(st.over)} more depreciated than the book value`) : a.bv ? L('geen restwaarde over', 'no residual value left') : L('geen boekwaarde 1 jan ingevuld, dus geen afboeking', 'no book value at 1 Jan entered, so no write-off');
     return L(`${nm} klaar in ${MND[st.m]} vervangt de bestaande dokkingen: hun afschrijving stopt na ${MND[st.m]}; ${rest}`, `${nm} completed in ${MND[st.m]} replaces the existing drydockings: their depreciation stops after ${MND[st.m]}; ${rest}`);
   }
+  // Verkocht schip (5.5): afschrijving en vloot stoppen na de verkoopmaand (kaart 1 van Balans & kasstroom)
+  const saleStopTxt = a => (a.sold ? L(`Verkocht: afschrijving gestopt na verkoop in ${MND[a.sold.m]}`, `Sold: depreciation stopped after the sale in ${MND[a.sold.m]}`) : '');
   // Regels op Schepen die uit een ander scherm komen: waarheen de link gaat, en de opbouw van een maand
   const SRCGO = { afs: 'afs', dock: 'dokken' };
   const srcName = go => (go === 'afs' ? L('Afschrijvingen & activa', 'Depreciation & assets') : L('Dokkingen', 'Drydockings'));
@@ -1302,7 +1376,7 @@ window.APP = (() => {
     let what;
     if (!fy && gNa(o, r, mm)) what = L('Het schip is in deze maand niet in de vloot', 'The vessel is not in the fleet this month');
     else if (fy) what = r.ratio || r.pct || /\/dag|\/maand|%|fte/.test(r.u) ? (r.ratio ? L('Jaarwaarde, opnieuw berekend uit de jaartotalen', 'Annual value, recalculated from the annual totals') : r.k === 'FTE' ? L('Gemiddelde over de maanden', 'Average over the months') : L('Jaarwaarde, gewogen over de maanden', 'Annual value, weighted over the months')) : r.k === 'FLEET' ? L('Per maand: 1 = in de vloot', 'By month: 1 = in the fleet') : L('Som van de twaalf maanden', 'Sum of the twelve months');
-    else if (r.ov && c.ovr && c.ovr[k] && c.ovr[k][mm]) what = L(`Vast bedrag, ingevuld in plaats van de berekening (berekend zou ${F.n(vCalc(c, k, mm))} zijn)`, `Fixed amount, entered instead of the calculation (calculated would be ${F.n(vCalc(c, k, mm))})`) + (gEd(o, r, mm) ? L(' · maak de cel leeg om weer uit te rekenen', ' · clear the cell to calculate again') : '');
+    else if (r.ov && c.ovr && c.ovr[k] && c.ovr[k][mm]) what = L(`Vast bedrag, ingevuld in plaats van de berekening (berekend zou ${F.n(r.vc ? r.vc(mm) : vCalc(c, k, mm))} zijn)`, `Fixed amount, entered instead of the calculation (calculated would be ${F.n(r.vc ? r.vc(mm) : vCalc(c, k, mm))})`) + (gEd(o, r, mm) ? L(' · maak de cel leeg om weer uit te rekenen', ' · clear the cell to calculate again') : '');
     else if (mm <= B.amOf(S.ver) && r.in) what = L('Actual uit de administratie, vergrendeld', 'Actual from the accounting system, locked');
     else if (r.lk && r.lk(mm)) what = L('Vergrendeld: ', 'Locked: ') + r.lk(mm);
     else if (r.in) {
@@ -1326,7 +1400,7 @@ window.APP = (() => {
     const c0 = gCur(o, r), isOv = !!(r.ov && c0.ovr && c0.ovr[k] && c0.ovr[k][m]);
     if (v == null && r.ov && !inp.value.trim()) { // vast bedrag wissen: de cel rekent weer
       if (!isOv) { inp.value = inp.defaultValue; return; }
-      apply([{ path: [...gPath(o, r), m], v: undefined, unit: o.unitId, obj: gCtx(o, r), regel: r.l, m, van: F.n(c0[k][m]), naar: 'berekend' }], L(`${tr(gCtx(o, r))} · ${rl(r)} · ${MND[m]}: weer berekend`, `${tr(gCtx(o, r))} · ${rl(r)} · ${MND[m]}: calculated again`), 'Vast bedrag gewist');
+      apply([{ path: [...gPath(o, r), m], v: r.ovNull ? null : undefined, unit: o.unitId, obj: gCtx(o, r), regel: r.l, m, van: F.n(c0[k][m]), naar: 'berekend' }], L(`${tr(gCtx(o, r))} · ${rl(r)} · ${MND[m]}: weer berekend`, `${tr(gCtx(o, r))} · ${rl(r)} · ${MND[m]}: calculated again`), 'Vast bedrag gewist');
       return;
     }
     if (v == null) { inp.value = inp.defaultValue; toast(L('Geen geldig getal. Gebruik een komma voor decimalen.', 'Not a valid number. Use a full stop for decimals.')); return; }
@@ -1388,7 +1462,7 @@ window.APP = (() => {
       changed(); return;
     }
     if (!open.length) { toast(L('Geen open maanden in deze regel', 'No open months in this line')); return; }
-    if (a === 'clrov') { const ms = open.filter(m => cur.ovr && cur.ovr[k] && cur.ovr[k][m]); apply(ms.map(m => ({ path: [...gPath(o, r), m], v: undefined, unit: o.unitId, obj, regel: r.l, m, van: F.n(cur[k][m]), naar: 'berekend' })), L(`${ctx} · ${lab}: vaste bedragen gewist`, `${ctx} · ${lab}: fixed amounts cleared`), 'Vaste bedragen gewist'); return; }
+    if (a === 'clrov') { const ms = open.filter(m => cur.ovr && cur.ovr[k] && cur.ovr[k][m]); apply(ms.map(m => ({ path: [...gPath(o, r), m], v: r.ovNull ? null : undefined, unit: o.unitId, obj, regel: r.l, m, van: F.n(cur[k][m]), naar: 'berekend' })), L(`${ctx} · ${lab}: vaste bedragen gewist`, `${ctx} · ${lab}: fixed amounts cleared`), 'Vaste bedragen gewist'); return; }
     if (a === 'right') { const v = cur[k][open[0]]; apply(open.slice(1).map(m => mk(m, v)), L(`${ctx} · ${lab} naar rechts gekopieerd`, `${ctx} · ${lab} copied to the right`)); return; }
     if (a === 'cmp') { if (!cp) return; apply(open.map(m => mk(m, round(cp[k][m]))), L(`${ctx} · ${lab} uit ${o.cmpLabel}`, `${ctx} · ${lab} from ${o.cmpLabel}`), L(`Overgenomen uit ${o.cmpLabel}`, `Taken over from ${o.cmpLabel}`)); return; }
     if (a === 'pct') {
@@ -1514,6 +1588,12 @@ window.APP = (() => {
           rv.kind === 'ac' ? stTask : { ic: '', s: 'i', t: L(`Ronde ${vn}: ${cnt('goedgekeurd').length} van ${ru.length} onderdelen goedgekeurd`, `Cycle ${vn}: ${cnt('goedgekeurd').length} of ${ru.length} units approved`), d: openV ? L('De definitieve cijfers volgen na consolidatie.', 'The final figures follow after consolidation.') : L(`Deze versie is ${rv.st}.`, `This version is ${rv.st === 'definitief' ? 'final' : 'closed'}.`), b: [L('Ronde bekijken', 'View cycle'), 'ronde'] }
         ];
       }
+      // Netto schuld eind jaar = Mortgage loans − Cash at bank (balans per maand; Actual 2026 alleen de eindbalans); lager = gunstig
+      const ndTile = () => {
+        const bv = B.hasBal(ver) ? B.bal(ver) : null, bc = B.hasBal(cmp) ? B.bal(cmp) : null, e = bv ? bv.bs[11] : B.balClose(ver), c = B.balClose(cmp), nd = x => x.mortgage - x.cash;
+        if (!e) return '';
+        return kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('st.nd')}`, F.n(nd(e) / 1e6, 1), L('mln USD', 'USD m'), c ? vs(F.dm(nd(e) - nd(c))) : '–', c ? cls(nd(c) - nd(e), 5e4) : '', bv ? spark(bv.bs.map(nd), bc ? bc.bs.map(nd) : null, split) : '');
+      };
       const vd = VES.map(v => ({ v, d: sum(B.calcV(ver, v.id).tr, idx) - sum(B.calcV(cmp, v.id).tr, idx) })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 7);
       // Hoe actueel zijn de cijfers
       const sp = stamp(), ld = ledgerDiffs(), xl = sp.xls, nld = ld.rows.length;
@@ -1540,11 +1620,12 @@ window.APP = (() => {
       return H`<div class="vh"><div><h1>${title}</h1><p>${sub}</p></div></div>
         ${X.tourOffer ? X.tourOffer() : ''}
         ${uitleg(L('Je startpagina: wat er voor jouw rol te doen is en hoe de cijfers ervoor staan.', 'Your home page: what there is to do for your role and how the figures stand.'), L('Wissel in je gebruikersmenu rechtsboven van rol om te zien wat een beheerder, een invuller of de directie ziet. Bovenin kies je welke versie je bekijkt, waarmee je vergelijkt en over welke periode. Een i-knop legt een cijfer of grafiek uit. Alle cijfers zijn verzonnen.', 'Switch role in your user menu at the top right to see what an administrator, a contributor or management sees. At the top you choose which version you view, what you compare it with and for which period. An i button explains a figure or chart. All figures are made up.'))}
-        <div class="kpis" data-tour="kpis">
+        <div class="kpis k5" data-tour="kpis">
           ${kpi(H`${L('Netto resultaat', 'Net result')}${info('st.nr')}`, F.n(nr / 1e6, 1), mu, vs(F.dm(nr - nrB)), cls(nr - nrB, 5e4), spark(fc.nr, bu.nr, split))}
           ${kpi(H`EBITDA${info('st.ebitda')}`, F.n(eb / 1e6, 1), mu, vs(F.dm(eb - ebB)), cls(eb - ebB, 5e4), spark(fc.ebitda, bu.ebitda, split))}
           ${kpi(H`Trading result excl. fees${info('st.vr')}`, F.n(vr / 1e6, 1), mu, vs(F.dm(vr - vrB)), cls(vr - vrB, 5e4), spark(fc.tr, bu.tr, split))}
           ${kpi(H`${L('Utilization vloot', 'Fleet utilization')}${info('st.util')}`, F.n(fa.util, 1), '%', vs(F.dpp(fa.util - fb.util)), cls(fa.util - fb.util, 0.05), spark(utilM(ver), utilM(cmp), split))}
+          ${ndTile()}
         </div>
         <p class="note" style="margin:-8px 0 16px">${B.isFc(ver) ? L(`Lijntjes per maand: zwart = ${vn} (doorgetrokken actual, gestippeld forecast), grijs = ${cvn}.`, `Lines by month: black = ${vn} (solid actual, dashed forecast), grey = ${cvn}.`) : L(`Lijntjes per maand: zwart = ${vn}, grijs = ${cvn}.`, `Lines by month: black = ${vn}, grey = ${cvn}.`)}</p>
         ${fresh}
@@ -1873,40 +1954,31 @@ window.APP = (() => {
         if (!BIZ.some(b => b.id === S.afsBiz)) S.afsBiz = BIZ[0].id;
         const vs = VES.filter(v => v.biz === S.afsBiz && (D.fleet[v.id] || sum(B.calcAfs(cur, v.id).tot)));
         const AK = ['sch', 'dok', 'nw', 'af', 'tot'], rows = [], agg = { sch: Z(), dok: Z(), nw: Z(), af: Z(), tot: Z(), fy: {} }, aggB = { sch: Z(), dok: Z(), nw: Z(), af: Z(), tot: Z(), fy: {} };
-        let anyAf = false;
+        let anyAf = false, anySold = false;
         vs.forEach(v => {
           const fl = D.fleet[v.id], inF = m => !!fl && m >= fl[0] && m <= fl[1], c = B.calcAfs(cur, v.id), cb = B.calcAfs(cv, v.id), ds = B.docks(cur, v.id).filter(r => sum(r.c));
           AK.forEach(k => M12.forEach(m => { agg[k][m] += c[k][m]; aggB[k][m] += cb[k][m]; }));
-          const showAf = !!(c.stop || cb.stop || c.fy.af || cb.fy.af); anyAf = anyAf || showAf;
+          const showAf = !!(c.stop || cb.stop || c.fy.af || cb.fy.af); anyAf = anyAf || showAf; anySold = anySold || !!(c.sold && c.sold.m < 11 && c.sold.m >= am);
           const bvH = ed ? H`<label class="bvin">${L('Boekwaarde bestaande dokkingen 1 jan', 'Book value of existing drydockings 1 Jan')}<input type="text" class="num" inputmode="decimal" autocomplete="off" data-chg="afsbv" data-v="${v.id}" value="${F.n(c.bv)}" aria-label="${L(`${v.naam}: boekwaarde bestaande dokkingen 1 januari (USD)`, `${v.naam}: book value of existing drydockings 1 January (USD)`)}"></label>`
             : H`<span class="note">${L('Boekwaarde bestaande dokkingen 1 jan', 'Book value of existing drydockings 1 Jan')} ${c.bv ? F.n(c.bv) : '–'}</span>`;
-          const stH = c.stop && c.stop.m > am ? H`<span class="note stopn">${stopTxt(c)}</span>` : '';
+          const stH = H`${c.stop && c.stop.m > am ? H`<span class="note stopn">${stopTxt(c)}</span>` : ''}${c.sold && c.sold.m < 11 && c.sold.m >= am ? H`<span class="note stopn">${saleStopTxt(c)}</span>` : ''}`;
           const flTxt = !fl ? L('niet in de vloot', 'not in the fleet') : fl[0] === 0 && fl[1] === 11 ? '' : L(`in de vloot ${MND[fl[0]]}–${MND[fl[1]]}`, `in the fleet ${MND[fl[0]]}–${MND[fl[1]]}`);
           rows.push({ gc: 'gx', gt: v.naam, gh: H`<span class="gxi" data-afsv="${v.id}"><b>${v.naam}</b><span class="note">${[v.type, flTxt, ds.length ? L(`${ds.length} ${ds.length === 1 ? 'dokking' : 'dokkingen'} dit jaar`, `${ds.length} ${ds.length === 1 ? 'drydocking' : 'drydockings'} this year`) : ''].filter(Boolean).join(' · ')}</span>${bvH}${stH}</span>` });
           const nwTxt = m => nwDockTxt(cur, v.id, m);
           const stp = m => !!(c.stop && m >= c.stop.from && m > am);
           const afTxt = m => (c.stop && m === c.stop.m && m > am ? (c.bv ? L(`boekwaarde 1 jan ${F.n(c.bv)} − afschrijving bestaande dokkingen jan–${MND[m]} ${F.n(sum(c.dok.slice(0, m + 1)))} = ${F.n(c.af[m])}`, `book value 1 Jan ${F.n(c.bv)} − depreciation of existing drydockings Jan–${MND[m]} ${F.n(sum(c.dok.slice(0, m + 1)))} = ${F.n(c.af[m])}`) : L('geen boekwaarde 1 jan ingevuld, dus geen afboeking', 'no book value at 1 Jan entered, so no write-off'))
             : c.stop ? L(`alleen in de maand van de vervangende dokking (${MND[c.stop.m]})${c.stop.m <= am ? ', die al in de actuals zit' : ''}`, `only in the month of the replacing drydocking (${MND[c.stop.m]})${c.stop.m <= am ? ', which is already in the actuals' : ''}`) : L('geen vervangende dokking dit jaar', 'no replacing drydocking this year'));
-          AFROWS.filter(r => r.k !== 'af' || showAf).forEach(r => rows.push({ ...r, id: `${v.id}:${r.k}`, cur: c, cmp: cb, p: ['afs', v.id, r.k], ctx: v.naam, ck: cmKey(`afs:${v.id}:${r.k}`), ed: m => ed && m > am && inF(m) && !(r.k === 'dok' && stp(m)), na: m => !inF(m) && !c[r.k][m],
-            lk: r.k === 'dok' ? m => (stp(m) ? stopTxt(c) + (c.dokIn[m] ? L(`. De ingevulde ${F.n(c.dokIn[m])} telt niet mee.`, `. The entered ${F.n(c.dokIn[m])} does not count.`) : '') : null) : null,
+          const sld = m => !!(c.sold && m > c.sold.m && m > am);
+          AFROWS.filter(r => r.k !== 'af' || showAf).forEach(r => rows.push({ ...r, id: `${v.id}:${r.k}`, cur: c, cmp: cb, p: ['afs', v.id, r.k], ctx: v.naam, ck: cmKey(`afs:${v.id}:${r.k}`), ed: m => ed && m > am && inF(m) && !(r.k === 'dok' && stp(m)), na: m => !inF(m) && !c[r.k][m] && !sld(m),
+            lk: m => (sld(m) ? saleStopTxt(c) : r.k === 'dok' && stp(m) ? stopTxt(c) + (c.dokIn[m] ? L(`. De ingevulde ${F.n(c.dokIn[m])} telt niet mee.`, `. The entered ${F.n(c.dokIn[m])} does not count.`) : '') : null),
             fx: r.k === 'nw' ? nwTxt : r.k === 'af' ? afTxt : r.k === 'tot' ? m => `${F.n(c.sch[m])} + ${F.n(c.dok[m])} + ${F.n(c.nw[m])}${c.af[m] ? ' + ' + F.n(c.af[m]) : ''} = ${F.n(c.tot[m])}` : null }));
         });
         AK.forEach(k => { agg.fy[k] = sum(agg[k]); aggB.fy[k] = sum(aggB[k]); });
         rows.push({ g: L(`Totaal ${bizName(S.afsBiz)}`, `Total ${bizName(S.afsBiz)}`) });
         AFROWS.filter(r => r.k !== 'af' || anyAf).forEach(r => rows.push({ k: r.k, l: r.l, u: r.u, fav: r.fav, t: r.k === 'tot' ? 1 : 0, id: `tot:${r.k}`, cur: agg, cmp: aggB, ctx: `Totaal ${bizName(S.afsBiz)}` }));
-        const cf = D.cash, cb = B.data[cv].cash, std = cur === 'FC' && cv === 'BU', mth = x => (x ? MND[x[0]] : '–');
-        const shift = (a, b) => (!a || !b ? '' : a[0] === b[0] ? L('Zelfde maand', 'Same month') : a[0] > b[0] ? L(`${a[0] - b[0]} ${a[0] - b[0] === 1 ? 'maand' : 'maanden'} later dan ${sb}`, `${a[0] - b[0]} ${a[0] - b[0] === 1 ? 'month' : 'months'} later than ${sb}`) : L(`${b[0] - a[0]} ${b[0] - a[0] === 1 ? 'maand' : 'maanden'} eerder dan ${sb}`, `${b[0] - a[0]} ${b[0] - a[0] === 1 ? 'month' : 'months'} earlier than ${sb}`));
-        const inv = [
-          [L('Nieuwbouw Zeemeeuw', 'Newbuild Zeemeeuw'), 'nb', -1, std ? L('Oplevering een maand later; laatste termijn schuift mee', 'Delivery one month later; the final instalment moves with it') : ''],
-          [L('Lening nieuwbouw', 'Newbuild loan'), 'loan', 1, std ? L('Trekking bij oplevering', 'Drawdown on delivery') : ''],
-          [L('Verkoop Kluut', 'Sale of Kluut'), 'sale', 1, std ? L('Vervroegd; opbrengst lager, boekwinst 160k', 'Brought forward; lower proceeds, book profit 160k') : '']
-        ];
         body = H`<div class="selrow"><div class="seg" role="group" aria-label="Business">${BIZ.map(b => H`<button data-act="set" data-k="afsBiz" data-v="${b.id}" aria-pressed="${b.id === S.afsBiz}">${b.naam}</button>`)}</div></div>
-          ${grid({ rows, cur: { fy: {} }, cmp: { fy: {} }, cmpLabel: B.vn(cv), path: ['afs'], kind: 'afs', id: S.afsBiz, ctx: 'Afschrijvingen', unitId: 'afs', editable: () => false, lgx: anyAf ? H`<span><i class="lg-src"></i>${L('Gestopt na een vervangende dokking', 'Stopped after a replacing drydocking')}</span>` : '' })}
-          <section class="card" style="margin-top:16px"><h2>${L('Investeringen en desinvesteringen in schepen', 'Investments and divestments in vessels')}</h2><p class="sub">${L('Vast in dit prototype; in de echte tool een eigen invoerlijst.', 'Fixed in this prototype; the real tool will have its own input list.')}</p>
-            <div class="scroll"><table><thead><tr><th class="tl">${L('Post', 'Item')}</th><th class="tl">${sc}</th><th class="tl">${sb}</th><th>${L(`Bedrag ${sc}`, `Amount ${sc}`)}</th><th class="tl">${L('Toelichting', 'Explanation')}</th></tr></thead><tbody>
-              ${inv.map(([l, k, sg, t]) => H`<tr><th class="tl">${l}</th><td class="tl">${mth(cf && cf[k])}</td><td class="tl">${mth(cb && cb[k])}</td><td>${cf ? F.m(sg * cf[k][1]) : '–'}</td><td class="tl">${t || shift(cf && cf[k], cb && cb[k])}</td></tr>`)}
-            </tbody></table></div></section>`;
+          ${grid({ rows, cur: { fy: {} }, cmp: { fy: {} }, cmpLabel: B.vn(cv), path: ['afs'], kind: 'afs', id: S.afsBiz, ctx: 'Afschrijvingen', unitId: 'afs', editable: () => false, lgx: anyAf || anySold ? H`<span><i class="lg-src"></i>${anyAf && anySold ? L('Gestopt na een vervangende dokking of een verkoop', 'Stopped after a replacing drydocking or a sale') : anySold ? L('Gestopt na een verkoop', 'Stopped after a sale') : L('Gestopt na een vervangende dokking', 'Stopped after a replacing drydocking')}</span>` : '' })}
+          <p class="note balink" style="margin-top:12px">${L('Investeringen en desinvesteringen in schepen (nieuwbouw, verkoop, leningen) plan je op', 'Investments and divestments in vessels (newbuilds, sales, loans) are planned on')} <a href="#bal">${L('Balans & kasstroom', 'Balance sheet & cash flow')} →</a></p>`;
       } else {
         const xs = B.oas(cur), bm = Object.fromEntries(B.oas(cv).map(x => [x.id, x])), only = B.oas(cv).filter(x => !(D.oa || {})[x.id]);
         const rows = [], agg = { cap: Z(), dep: Z(), fy: {} }, aggB = { cap: Z(), dep: Z(), fy: {} };
@@ -1940,14 +2012,15 @@ window.APP = (() => {
     const fd = await ask(L('Activum toevoegen', 'Add asset'), H`<p class="note">${L(`Een investering of activum dat nog niet in de lijst staat. Het komt in ${B.vn(cur)}; de bedragen kun je daarna per maand aanpassen.`, `An investment or asset that is not in the list yet. It goes into ${B.vn(cur)}; you can then adjust the amounts per month.`)}</p>
       <div class="fgrid"><label>${L('Omschrijving', 'Description')}<input type="text" name="n" required maxlength="60" autocomplete="off"></label>
       <label>${L('Entiteit', 'Entity')}<select name="e">${ENT.map(e => H`<option value="${e.id}">${e.id} ${e.naam}</option>`)}</select></label>
+      <label>${L('Balansregel', 'Balance sheet line')}<select name="cls"><option value="tang" selected>Other tangible fixed assets</option><option value="intang">Other intangible fixed assets</option></select></label>
       <label>${L('Investering (USD)', 'Investment (USD)')}<input type="text" name="c" inputmode="decimal" autocomplete="off" value="0"></label>
       <label>${L('Maand van de investering', 'Month of the investment')}<select name="m">${open.map(m => H`<option value="${m}">${MLONG[I.lang][m]}</option>`)}</select></label>
       <label>${L('Afschrijving per maand (USD), vanaf de maand erna', 'Depreciation per month (USD), from the following month')}<input type="text" name="d" inputmode="decimal" autocomplete="off" value="0"></label></div>`, L('Toevoegen', 'Add'));
     if (!fd) return;
-    const naam = String(fd.get('n') || '').trim(), ent = String(fd.get('e')), c = parse(fd.get('c')), m = +fd.get('m'), d = parse(fd.get('d'));
+    const naam = String(fd.get('n') || '').trim(), ent = String(fd.get('e')), c = parse(fd.get('c')), m = +fd.get('m'), d = parse(fd.get('d')), kl = fd.get('cls') === 'intang' ? 'intang' : 'tang';
     if (!naam) { toast(L('Geef het activum een omschrijving', 'Give the asset a description')); return; }
     if (c == null || d == null || c < 0 || d < 0) { toast(L('Vul geldige, positieve getallen in', 'Enter valid, positive numbers')); return; }
-    const id = newId('oa', `oa-${cur.toLowerCase()}`), o = { naam, ent, src: cur, cap: Z(), dep: Z() };
+    const id = newId('oa', `oa-${cur.toLowerCase()}`), o = { naam, ent, src: cur, cap: Z(), dep: Z(), cls: kl, bv: 0 };
     o.cap[m] = c; M12.forEach(x => { if (x > m) o.dep[x] = d; });
     apply([{ path: ['oa', id], v: o, unit: 'afs', obj: naam, regel: 'Activum toegevoegd', m, van: '–', naar: `${F.n(c)} · ${F.n(d)} per maand`, fmt: String }], L(`Activum toegevoegd: ${naam}`, `Asset added: ${naam}`));
     S.afsTab = 'oa';
@@ -2198,5 +2271,7 @@ window.APP = (() => {
     // versie 6: scheepsregels volgens het vessel-template
     VROW, VSUB, vForm, vCalc, vGaps, gapTxt, rl, rg, OPXL,
     // versie 5.3: vervangende dokkingen
-    stopTxt, nwDockTxt };
+    stopTxt, nwDockTxt,
+    // versie 5.5: balans en kasstroom
+    gridActs, backH, saleStopTxt, BALROW };
 })();

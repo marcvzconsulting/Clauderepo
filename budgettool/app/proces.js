@@ -37,7 +37,7 @@
     [/^Kopie van (.+); vloot volgend jaar, dokplan leeg$/, m => `Copy of ${m[1]}; next year’s fleet, empty drydock plan`],
     [/^Gecombineerd met (.+)$/, m => `Combined with ${m[1]}`],
     [/^Herinnering aan (\d+) personen met open punten$/, m => `Reminder to ${m[1]} people with open items`],
-    [/^(\d+) maanden$/, m => `${m[1]} months`], [/^ja$/, () => 'yes'], [/^nee$/, () => 'no'],
+    [/^(\d+) maanden$/, m => `${m[1]} months`], [/^(.+ · )?(jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec)( · .+)?$/, m => td(m[0])], [/^ja$/, () => 'yes'], [/^nee$/, () => 'no'],
     [/^Herinnering aan (.+)$/, m => `Reminder to ${m[1]}`],
     [/^(\d+) nagekomen boekingen uit Power BI verwerkt$/, m => `${m[1]} late postings from Power BI processed`],
     [/^Hersteld naar momentopname van (.+)$/, m => `Restored to snapshot of ${td(m[1])}`],
@@ -341,6 +341,7 @@
     'p-kick': ['Kick-off met de invullers', 'Kick-off with the contributors'],
     'i-toe': ['Invullers hebben toegang en een uitnodiging', 'Contributors have access and an invitation'],
     'i-com': ['Vlootinzet en charterposities afgestemd met commercie', 'Fleet deployment and charter positions agreed with commercial'],
+    'i-bal': ['Balans & kasstroom ingevuld en beoordeeld', 'Balance sheet & cash flow completed and reviewed'],
     'i-sub': ['Alle onderdelen ingediend', 'All units submitted'],
     'i-err': ['Geen blokkerende fouten in de controles', 'No blocking errors in the checks'],
     'i-dq': ['Geen signalen over de datakwaliteit', 'No data-quality signals'],
@@ -380,6 +381,7 @@
       { id: 'p-kick', ph: 0, own: PO(), dl: st0, auto: () => { const m = meets(cx.proc).find(x => +x.ph === 0); return m ? R('ok', L(`Gepland op ${A.fdate(m.d)} om ${m.t}`, `Scheduled on ${A.fdate(m.d)} at ${m.t}`), '#pr-meet') : R('warn', L('Nog geen kick-off gepland', 'No kick-off scheduled yet'), '#pr-meet'); } },
       { id: 'i-toe', ph: 1, own: PO(), dl: st0, go: '#pr-team' },
       { id: 'i-com', ph: 1, own: tnk, dl: addD(dl, -4), go: 'schepen' },
+      { id: 'i-bal', ph: 1, own: CTL, dl, auto: () => balStep(cx) },
       { id: 'i-sub', ph: 1, own: PO(), dl, auto: () => { const o = by(s => s === 'open' || s === 'teruggestuurd'); return o.length ? R('warn', L(`Nog ${o.length} van ${n} open: ${names(o)}`, `${o.length} of ${n} still open: ${names(o)}`), 'ronde') : R('ok', L(`Alle ${n} onderdelen ingediend of goedgekeurd`, `All ${n} units submitted or approved`), 'ronde'); } },
       { id: 'i-err', ph: 1, own: PO(), dl, auto: () => { const e = cx.all.filter(x => x.lv === 'err'), nu = new Set(e.map(x => x.uid)).size, dg = [...new Set(e.filter(x => x.kind === 'dagen' && A.ves(x.vid)).map(x => A.ves(x.vid).naam))]; const dt = dg.length ? L(`; dagen tellen niet op bij ${dg.join(', ')}`, `; days do not add up for ${dg.join(', ')}`) : ''; return e.length ? R('warn', L(`${e.length} ${e.length === 1 ? 'fout' : 'fouten'} bij ${nu} ${nu === 1 ? 'onderdeel' : 'onderdelen'}${dt}`, `${e.length} ${e.length === 1 ? 'error' : 'errors'} in ${nu} ${nu === 1 ? 'unit' : 'units'}${dt}`), 'checks') : R('ok', L('Geen fouten', 'No errors'), 'checks'); } },
       { id: 'i-dq', ph: 1, own: CTL, dl, auto: () => { const q = cx.dq, us = [...new Set(q.map(x => A.unit(x.uid).naam))].join(', '); return q.length ? R('warn', L(`${q.length} ${q.length === 1 ? 'signaal' : 'signalen'}: ${us}`, `${q.length} ${q.length === 1 ? 'signal' : 'signals'}: ${us}`), 'checks') : R('ok', L('Geen signalen', 'No signals'), 'checks'); } },
@@ -400,6 +402,20 @@
       { id: 'a-eva', ph: 5, own: PO(), dl: addD(dl, 19) }
     ];
     return list.filter(s => !s.pair || cx.ids.length > 1).map(s => ({ ...s, t: STT[s.id] }));
+  }
+  // Checkliststap Balans & kasstroom: verkopen, investeringen en financiering, werkkapitaal (december beoordeeld) en liquiditeit boven het minimum
+  function balStep(cx) {
+    if (!cx.ru.some(u => u.id === 'bal')) return R('na', L('Balans & kasstroom doet niet mee aan deze ronde', 'Balance sheet & cash flow is not taking part in this cycle'));
+    const b = B.bal(cx.lead);
+    if (!b) return R('na', L('Geen balans in deze versie', 'No balance sheet in this version'));
+    const am = b.am, open = B.M12.filter(m => m > am), P = B.data[cx.lead].bal, todo = [];
+    if (!['capex', 'repay', 'loan'].some(k => open.some(m => +((P[k] || [])[m])))) todo.push(L('investeringen en financiering nog leeg', 'investments and financing still empty'));
+    if (am < 11 && ['trrec', 'trpay'].some(k => !b.wc[k].dec)) todo.push(L('werkkapitaal nog niet beoordeeld (december leeg)', 'working capital not reviewed yet (December empty)'));
+    const low = open.filter(m => b.liq[m].free < b.liq[m].min);
+    if (low.length) todo.push(L(`liquiditeit onder het minimum in ${low.map(m => MND[m]).join(', ')}`, `liquidity below the minimum in ${low.map(m => MND[m]).join(', ')}`));
+    const ns = L(`${b.sales.length} ${b.sales.length === 1 ? 'verkoop' : 'verkopen'}`, `${b.sales.length} ${b.sales.length === 1 ? 'sale' : 'sales'}`);
+    return todo.length ? R('warn', L(`Nog open: ${todo.join('; ')} · ${ns}`, `Still open: ${todo.join('; ')} · ${ns}`), 'bal')
+      : R('ok', L(`Verkopen, investeringen en financiering ingevuld; werkkapitaal beoordeeld; liquiditeit boven het minimum · ${ns}`, `Sales, investments and financing completed; working capital reviewed; liquidity above the minimum · ${ns}`), 'bal');
   }
   // Datakwaliteit = signalen met dq: 1, behalve de controlepunten van Dokkingen ('dok') en Afschrijvingen & activa ('afs'):
   // die staan bij de controles per onderdeel
@@ -830,6 +846,7 @@
     { id: 'kost', t: ['Kosten per dag of per FTE hoger', 'Costs per day or per FTE higher'], d: ['Operating expenses per day of G&A per FTE ligt meer dan de waarschuwingsdrempel boven de vergelijking. Dit blokkeert niet.', 'Operating expenses per day or G&A per FTE is above the comparison by more than the warning threshold. This does not block.'], f: x => x.kind === 'opex' || /operating expenses per (dag|day)|G&A per FTE/i.test(x.t) },
     { id: 'dok', t: ['Dokkingen', 'Drydockings'], f: x => x.kind === 'dok' },
     { id: 'afs', t: ['Afschrijvingen & activa', 'Depreciation & assets'], f: x => x.kind === 'afs' },
+    { id: 'bal', t: ['Balans & kasstroom', 'Balance sheet & cash flow'], d: ['Controles op de balans, de verkopen, het werkkapitaal en de liquiditeit. Een melding (zoals een niet verklaard kasverschil in de actuals) blokkeert niet.', 'Checks on the balance sheet, the sales, working capital and liquidity. A notice (such as an unexplained cash difference in the actuals) does not block.'], f: x => x.kind === 'bal' },
     { id: 'rest', t: ['Overige punten', 'Other items'], f: () => true }
   ];
   const ckCat = x => CKC.find(c => c.f(x));
@@ -887,7 +904,7 @@
       const catPills = xs => CKC.filter(c => xs.some(x => x.c.id === c.id)).map(c => { const n = xs.filter(x => x.c.id === c.id).length, err = xs.some(x => x.c.id === c.id && x.lv === 'err'); return H`<button type="button" class="ckcat ${err ? 'err' : 'warn'}" data-act="ckfset" data-u="${xs[0].uid}" data-c="${c.id}" aria-label="${L(`${n} × ${L(...c.t).toLowerCase()} tonen`, `Show ${n} × ${L(...c.t).toLowerCase()}`)}"><b>${n}</b> ${L(...c.t)}</button>`; });
       const objOf = x => (x.vid && A.ves(x.vid) ? `${x.vid} ${A.ves(x.vid).naam}` : x.cc ? B.ccName(x.cc) : '');
       const gapChips = x => { if (x.c.id !== 'dagen' || !x.vid || !A.ves(x.vid)) return ''; const ver = x.ver || cx.lead, gs = A.vGaps(B.calcV(ver, x.vid), ver); return gs.length ? H`<span class="ckgaps">${gs.map(g => H`<span class="ckgap">${MND[g.m]} ${g.g > 0 ? '+' : '−'}${F.n(Math.abs(g.g))} ${L(Math.abs(g.g) === 1 ? 'dag' : 'dagen', Math.abs(g.g) === 1 ? 'day' : 'days')}</span>`)}</span>` : ''; };
-      const itemLi = x => H`<li><span class="ic ${x.lv === 'err' ? 'err' : 'warn'}" aria-hidden="true">!</span><div class="grow"><b>${A.unit(x.uid).naam}${objOf(x) ? ` · ${objOf(x)}` : ''}</b> ${x.lv === 'err' ? H`<span class="pill err">${L('blokkeert indienen', 'blocks submitting')}</span>` : H`<span class="pill warn">${L('waarschuwing', 'warning')}</span>`}${gapChips(x)}<span class="note">${x.t}</span></div>${fixBtn(x, 'btn sm', x.vid && x.go === 'schepen' ? L('Naar het schip', 'Go to the vessel') : L('Naar het scherm', 'Go to screen'))}</li>`;
+      const itemLi = x => H`<li><span class="ic ${x.lv === 'err' ? 'err' : x.info ? 'blue' : 'warn'}" aria-hidden="true">${x.info ? 'i' : '!'}</span><div class="grow"><b>${A.unit(x.uid).naam}${objOf(x) ? ` · ${objOf(x)}` : ''}</b> ${x.lv === 'err' ? H`<span class="pill err">${L('blokkeert indienen', 'blocks submitting')}</span>` : x.info ? H`<span class="pill blue">${L('melding', 'notice')}</span>` : H`<span class="pill warn">${L('waarschuwing', 'warning')}</span>`}${gapChips(x)}<span class="note">${x.t}</span></div>${fixBtn(x, 'btn sm', x.vid && x.go === 'schepen' ? L('Naar het schip', 'Go to the vessel') : L('Naar het scherm', 'Go to screen'))}</li>`;
       const LIM = 8;
       const catBlocks = CKC.map(c => {
         const xs = shown.filter(x => x.c.id === c.id), all0 = ckx.filter(x => x.c.id === c.id);
@@ -922,8 +939,8 @@
   /* ---------- scherm: status & verschillen ---------- */
   if (!S.sx) S.sx = {};
   if (!S.sxg) S.sxg = {};
-  const ADD = { USD: 1, dagen: 1 }; // jaartotaal = som; anders het gemiddelde van de maanden met een waarde
-  const yearOf = (r, arr) => { if (!arr) return null; if (ADD[r.u]) return arr.reduce((s, x) => s + (+x || 0), 0); const xs = arr.filter(x => +x); return xs.length ? xs.reduce((s, x) => s + +x, 0) / xs.length : 0; };
+  const ADD = { USD: 1, dagen: 1 }; // jaartotaal = som (een stand, r.st: december); anders het gemiddelde van de maanden met een waarde
+  const yearOf = (r, arr) => { if (!arr) return null; if (r.st) return +arr[11] || 0; if (ADD[r.u]) return arr.reduce((s, x) => s + (+x || 0), 0); const xs = arr.filter(x => +x); return xs.length ? xs.reduce((s, x) => s + +x, 0) / xs.length : 0; };
   // Tekstregels van A.snap.diff (txt: 1): dokregel of activum toegevoegd of verwijderd, andere soort dokking; old/nu zijn opgeslagen tekst
   const txtV = s => { if (s == null || s === '' || s === '–') return '–'; const t = objT(s); return t !== String(s) ? t : trn(String(s)); };
   const snapLbl = s => (s.kind === 'nu' ? L('Nu (huidige invoer)', 'Now (current input)') : `${A.snapKind(s.kind)} · ${td(s.t)} · ${s.wie}`);
@@ -934,7 +951,7 @@
   const nOv = n => L(`${n} ${n === 1 ? 'vast bedrag' : 'vaste bedragen'}`, `${n} ${n === 1 ? 'fixed amount' : 'fixed amounts'}`);
   const nLines = n => L(`${n} ${n === 1 ? 'regel' : 'regels'}`, `${n} ${n === 1 ? 'line' : 'lines'}`);
   // Zelfstandig naamwoord voor de objecten waarover een verschil gaat (groepen in de tabel)
-  const NOUN = { v: ['schip', 'schepen', 'vessel', 'vessels'], afs: ['schip', 'schepen', 'vessel', 'vessels'], cc: ['kostenplaats', 'kostenplaatsen', 'cost centre', 'cost centres'], dk: ['dokregel', 'dokregels', 'drydock line', 'drydock lines'], oa: ['activum', 'activa', 'asset', 'assets'], dset: ['soort dokking', 'soorten dokking', 'drydock type', 'drydock types'] };
+  const NOUN = { v: ['schip', 'schepen', 'vessel', 'vessels'], afs: ['schip', 'schepen', 'vessel', 'vessels'], cc: ['kostenplaats', 'kostenplaatsen', 'cost centre', 'cost centres'], dk: ['dokregel', 'dokregels', 'drydock line', 'drydock lines'], oa: ['activum', 'activa', 'asset', 'assets'], dset: ['soort dokking', 'soorten dokking', 'drydock type', 'drydock types'], bal: ['regel', 'regels', 'line', 'lines'], sale: ['verkoop', 'verkopen', 'sale', 'sales'] };
   const nObj = (kind, n) => { const w = NOUN[kind] || ['object', 'objecten', 'item', 'items']; return L(`${n} ${n === 1 ? w[0] : w[1]}`, `${n} ${n === 1 ? w[2] : w[3]}`); };
   // Vaste bedragen: aaneengesloten maanden met dezelfde oude en nieuwe waarde samen ("jul–dec: berekend → 26.740")
   const ovRuns = xs => xs.reduce((out, x) => { const l = out[out.length - 1]; if (l && l.m1 === x.m - 1 && l.old === x.old && l.nu === x.nu) l.m1 = x.m; else out.push({ m0: x.m, m1: x.m, old: x.old, nu: x.nu }); return out; }, []);
@@ -958,10 +975,12 @@
     const cells = d.filter(x => !x.txt && open(x) && (x.ov || (x.old != null && x.nu != null))), keep = d.filter(x => x.kind === 'dset' && !isAdmin()), txt = d.filter(x => x.txt && !keep.includes(x));
     const ovC = cells.filter(x => x.ov && x.nu == null).length, ovS = cells.filter(x => x.ov && x.nu != null).length, nc = cells.length - ovC - ovS;
     const hasAct = x => { const r = (D[x.kind] || {})[x.sid], ks = x.kind === 'dk' ? ['d', 'c'] : ['cap', 'dep']; return !!r && ks.some(k => (r[k] || []).some((v, m) => m <= am && +v)); };
-    const SCW = { bv: ['boekwaarde bestaande dokkingen wordt weer', 'book value of existing drydockings goes back to'], mnd: ['afschrijvingstermijn wordt weer', 'depreciation term goes back to'], repl: ['vervangt vorige dokking wordt weer', 'replaces previous drydocking goes back to'] };
+    const SCW = { bv: ['boekwaarde bestaande dokkingen wordt weer', 'book value of existing drydockings goes back to'], mnd: ['afschrijvingstermijn wordt weer', 'depreciation term goes back to'], repl: ['vervangt vorige dokking wordt weer', 'replaces previous drydocking goes back to'],
+      min: ['minimale liquiditeit wordt weer', 'minimum liquidity goes back to'], m: ['verkoopmaand wordt weer', 'month of sale goes back to'], opbr: ['opbrengst wordt weer', 'proceeds go back to'],
+      kost: ['commissie en kosten worden weer', 'commission and costs go back to'], afl: ['aflossing bij verkoop wordt weer', 'repayment on sale goes back to'] };
     const what = x => { const k = x.key.split(':').pop(); return x.sc ? L(`${SCW[k][0]} ${txtV(x.nu)}`, `${SCW[k][1]} ${txtV(x.nu)}`) : k === 'add' ? L('komt terug', 'comes back') : k === 'del' ? (hasAct(x) ? L('de open maanden worden 0 (de regel heeft actuals en blijft staan)', 'the open months become 0 (the line has actuals and stays)') : L('wordt verwijderd', 'is deleted')) : L(`soort wordt weer ${txtV(x.nu)}`, `type goes back to ${txtV(x.nu)}`); };
-    const nDk = txt.filter(x => x.kind === 'dk').length, nOa = txt.filter(x => x.kind === 'oa').length, nSc = txt.filter(x => x.sc).length;
-    const parts = [nc ? nCel(nc) : '', ovC + ovS ? nOv(ovC + ovS) : '', nDk ? L(`${nDk} ${nDk === 1 ? 'dokregel' : 'dokregels'}`, `${nDk} ${nDk === 1 ? 'drydock line' : 'drydock lines'}`) : '', nOa ? L(`${nOa} ${nOa === 1 ? 'activum' : 'activa'}`, `${nOa} ${nOa === 1 ? 'asset' : 'assets'}`) : '', nSc ? L(`${nSc} ${nSc === 1 ? 'instelling' : 'instellingen'}`, `${nSc} ${nSc === 1 ? 'setting' : 'settings'}`) : ''].filter(Boolean).join(L(' en ', ' and '));
+    const nDk = txt.filter(x => x.kind === 'dk').length, nOa = txt.filter(x => x.kind === 'oa').length, nSa = txt.filter(x => x.kind === 'sale' && !x.sc).length, nSc = txt.filter(x => x.sc).length;
+    const parts = [nc ? nCel(nc) : '', ovC + ovS ? nOv(ovC + ovS) : '', nDk ? L(`${nDk} ${nDk === 1 ? 'dokregel' : 'dokregels'}`, `${nDk} ${nDk === 1 ? 'drydock line' : 'drydock lines'}`) : '', nOa ? L(`${nOa} ${nOa === 1 ? 'activum' : 'activa'}`, `${nOa} ${nOa === 1 ? 'asset' : 'assets'}`) : '', nSa ? nObj('sale', nSa) : '', nSc ? L(`${nSc} ${nSc === 1 ? 'instelling' : 'instellingen'}`, `${nSc} ${nSc === 1 ? 'setting' : 'settings'}`) : ''].filter(Boolean).join(L(' en ', ' and '));
     return { cells, nc, ovC, ovS, txt, keep, what, parts, n: cells.length + txt.length };
   }
   ACT.srest = async el => {
@@ -1066,7 +1085,7 @@
           <div class="sdgrid"><div><h3 class="ckh">${L('Momentopnamen', 'Snapshots')}${info('sd.time')}</h3><ol class="stl">${tline}</ol>${lock ? H`<p class="note" style="margin-top:8px">${L('Herstellen kan niet: ', 'Restoring is not possible: ')}${lock}</p>` : ''}</div>
           <div><div class="selrow">${opt('sa', S.sa)}${opt('sb', S.sb)}</div>
             <p class="note sdsum">${sa === sb ? L('Kies twee verschillende momenten.', 'Choose two different moments.') : L(`${what} gewijzigd van ${snapLbl(sa)} naar ${snapLbl(sb)}`, `${what} changed from ${snapLbl(sa)} to ${snapLbl(sb)}`)}</p>
-            ${grp.size ? H`${tools}<div class="scroll"><table class="sdt${byObj ? ' sdgrp' : ''}"><thead><tr><th class="tl">${L('Object · regel', 'Object · line')}</th><th class="tl sdcu">${L('Eenheid', 'Unit')}</th><th>${L('Van (jaar)', 'From (year)')}</th><th>${L('Naar (jaar)', 'To (year)')}</th><th>Δ</th><th class="sdcn">${L('Mnd', 'Mths')}</th></tr></thead>${body}</table></div><p class="note" style="margin-top:6px">${L('Jaar = som voor bedragen en dagen, gemiddelde (gem.) voor tarieven, percentages en FTE. – = de regel bestond toen niet of bestaat nu niet. Vaste bedragen (charter hire, commissie, C&O fee) staan per maand; berekend = geen vast bedrag, de tool rekent de waarde uit. Tekstregels (dokregel of activum toegevoegd of verwijderd, andere soort dokking, boekwaarde bestaande dokkingen, afschrijvingstermijn of vervanging per soort dokking) hebben geen bedrag. Kleur: blauw = gunstig, rood = ongunstig.', 'Year = sum for amounts and days, average (avg) for rates, percentages and FTE. – = the line did not exist then or does not exist now. Fixed amounts (charter hire, commissions, C&O fee) are shown by month; calculated = no fixed amount, the tool calculates the value. Text lines (drydock line or asset added or deleted, different type of drydocking, book value of existing drydockings, depreciation period or replacement per type of drydocking) have no amount. Colour: blue = favourable, red = unfavourable.')}</p>` : sa !== sb ? H`<p class="pbox ok"><span class="pi" aria-hidden="true">✓</span><span>${L('Geen verschillen tussen deze twee momenten.', 'No differences between these two moments.')}</span></p>` : ''}</div></div></section>`;
+            ${grp.size ? H`${tools}<div class="scroll"><table class="sdt${byObj ? ' sdgrp' : ''}"><thead><tr><th class="tl">${L('Object · regel', 'Object · line')}</th><th class="tl sdcu">${L('Eenheid', 'Unit')}</th><th>${L('Van (jaar)', 'From (year)')}</th><th>${L('Naar (jaar)', 'To (year)')}</th><th>Δ</th><th class="sdcn">${L('Mnd', 'Mths')}</th></tr></thead>${body}</table></div><p class="note" style="margin-top:6px">${L('Jaar = som voor bedragen en dagen, de stand van december voor niet vrij beschikbare kas en contingency reserve, gemiddelde (gem.) voor tarieven, percentages en FTE. – = de regel bestond toen niet of bestaat nu niet. Vaste bedragen (charter hire, commissie, C&O fee) staan per maand; berekend = geen vast bedrag, de tool rekent de waarde uit. Tekstregels (dokregel, activum of verkoop toegevoegd of verwijderd, andere soort dokking, boekwaarde bestaande dokkingen, afschrijvingstermijn of vervanging per soort dokking, verkoopmaand en bedragen van een verkoop, minimale liquiditeit) hebben geen bedrag in de kolommen; de waarde staat in de tekst. Kleur: blauw = gunstig, rood = ongunstig.', 'Year = sum for amounts and days, the December balance for restricted cash and contingency reserve, average (avg) for rates, percentages and FTE. – = the line did not exist then or does not exist now. Fixed amounts (charter hire, commissions, C&O fee) are shown by month; calculated = no fixed amount, the tool calculates the value. Text lines (drydock line, asset or sale added or deleted, different type of drydocking, book value of existing drydockings, depreciation period or replacement per type of drydocking, month and amounts of a sale, minimum liquidity) have no amount in the columns; the value is in the text. Colour: blue = favourable, red = unfavourable.')}</p>` : sa !== sb ? H`<p class="pbox ok"><span class="pi" aria-hidden="true">✓</span><span>${L('Geen verschillen tussen deze twee momenten.', 'No differences between these two moments.')}</span></p>` : ''}</div></div></section>`;
     }
   };
   /* ---------- uitleg bij proces, checks en status (i-knoppen) ---------- */

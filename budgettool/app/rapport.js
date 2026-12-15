@@ -65,7 +65,7 @@
   // Kostenplaatsen achter een filter: 'cc:<id>', 'ent:<entiteit>', 'all' of 'grp' (alle); null = geen kostenplaatsfilter
   const ccsOf = f => (f.startsWith('cc:') ? [f.slice(3)] : f.startsWith('ent:') ? entCCs(f.slice(4)) : f === 'all' || f === 'grp' ? CC.map(c => c.id) : null);
   const fname = f => (f === 'all' ? L('Groep', 'Group') : f === 'grp' ? L('Groep (G&A, overig)', 'Group (G&A, other)') : f === 'top' ? L('Overige posten en afschrijvingen', 'Other items and depreciation') : f.startsWith('cc:') ? ccName(f.slice(3)) : f.startsWith('ent:') ? entLbl(f.slice(4)) : A.ves(f) ? A.ves(f).naam : A.bizName(f));
-  const ROUTEN = { pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Kasstroom', 'Cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
+  const ROUTEN = { pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Balans & kasstroom', 'Balance sheet & cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
   const routeName = r => (ROUTEN[r] ? L(...ROUTEN[r]) : r);
 
   // Rekenresultaten per tekenbeurt bewaren (de rekenkern rekent elke keer alles door)
@@ -464,52 +464,24 @@
     after
   };
 
-  /* ---------- kasstroom ---------- */
-  const KR = [['begin', 'Beginstand', 'Opening balance'], ['ebitda', 'EBITDA', 'EBITDA'], ['dock', 'Dokkingen', 'Drydockings'], ['nb', 'Nieuwbouw', 'Newbuilding'], ['oa', 'Investeringen overige activa', 'Investments in other assets'], ['loan', 'Opname lening', 'Loan drawdown'], ['sale', 'Verkoop schip', 'Vessel sale'], ['int', 'Rente (netto)', 'Interest (net)'], ['rep', 'Aflossing', 'Repayment'], ['tax', 'Belastingen', 'Taxes'], ['net', 'Netto kasstroom', 'Net cash flow', 1], ['end', 'Eindstand', 'Closing balance', 2]];
-  // Kasprognose bestaat voor FC1 en budget; staat de context op Actual 2026, dan valt het scherm terug op FC1 tegen budget
-  const cashVers = () => { const ok = v => B.hasCash(v), cu = ok(S.ver) ? S.ver : 'FC', c0 = cmp(), cm = ok(c0) && c0 !== cu ? c0 : cu === 'BU' ? 'FC' : 'BU'; return [cu, cm]; };
-  const barStyle = (ver, q, hid) => (B.isBu(ver) ? 'fill:var(--card);stroke:var(--ink);stroke-width:1.5' : B.isAc(ver) ? 'fill:var(--py);stroke:var(--py)' : q === 0 && B.isFc(ver) ? 'fill:var(--ink);stroke:var(--ink);stroke-width:1.5' : `fill:url(#${hid});stroke:var(--ink);stroke-width:1.5`);
+  /* ---------- balans en kasstroom (alleen lezen) ---------- */
+  // Liquiditeitsgrafiek, Balance Sheet en cash flow statement per Jaar | Kwartalen | Maanden. Tabellen, grafiek en kerncijfers komen
+  // uit balans-ui.js (A.balTable, A.liqFigure, A.balKpis), dezelfde als op het invoerscherm. Zonder maandbalans (Actual 2026) alleen
+  // de eindbalans per 31-12. Klik op een getal voor de opbouw en de bron (cxBal, uit B.balWhy).
+  const balCmp = cu => { const c = cmp(); return c !== cu && (B.hasBal(c) || B.balClose(c)) ? c : cu === 'BU' ? 'FC' : 'BU'; };
   V.kas = {
     render() {
       fresh();
-      const [cu, cm] = cashVers(), rf = B.cash(cu), rb = B.cash(cm), mn = B.CASH.min;
-      const fy = (rows, k) => (k === 'begin' ? rows[0].begin : k === 'end' ? rows[3].end : rows.reduce((s, r) => s + r[k], 0));
-      const low = rf.reduce((a, r, i) => (r.end < a.v ? { v: r.end, q: i } : a), { v: Infinity, q: 0 }), lowB = Math.min(...rb.map(r => r.end));
-      const de = rf[3].end - rb[3].end, fell = S.ver === 'PY' || cmp() === 'PY';
-      const qn = (ver, i) => (B.isFc(ver) ? (i === 0 ? ' (actual)' : '') : '');
-      const chartFn = w => {
-        const h = 240, pl = 46, pr = 16, pt = 24, pb = 34, pw = w - pl - pr, ph = h - pt - pb;
-        const sc = nice(0, Math.max(...rf.map(r => r.end), ...rb.map(r => r.end), mn) * 1.08);
-        const y = v => pt + ph - ((v - sc.lo) / (sc.hi - sc.lo)) * ph, slot = pw / 4, bw = Math.min(50, slot * 0.3);
-        const [hid, defs] = hatchDef();
-        let s = `<svg class="ch" width="${w}" height="${h}" role="img" aria-label="${esc(L(`Kaspositie per kwartaal, ${B.vn(cu)} tegen ${B.vn(cm)}`, `Cash position per quarter, ${B.vn(cu)} against ${B.vn(cm)}`))}">${defs}`;
-        for (let t = sc.lo; t <= sc.hi + 1e-6; t += sc.st) s += `<line class="grid" x1="${pl}" x2="${w - pr}" y1="${y(t)}" y2="${y(t)}"/><text x="${pl - 8}" y="${y(t) + 4}" text-anchor="end">${esc(F.n(t / 1e6, 0))}</text>`;
-        rf.forEach((r, i) => {
-          const cx = pl + slot * (i + 0.5), b = rb[i];
-          s += `<rect x="${cx - bw * 0.85}" y="${y(b.end)}" width="${bw}" height="${y(0) - y(b.end)}" style="${barStyle(cm, i, hid)}" rx="2" data-tip="${esc(`Q${i + 1} ${B.vn(cm)}: ${F.m(b.end)}`)}"/>`;
-          s += `<rect x="${cx - bw * 0.15}" y="${y(r.end)}" width="${bw}" height="${y(0) - y(r.end)}" style="${barStyle(cu, i, hid)}" rx="2" data-tip="${esc(`Q${i + 1} ${B.vn(cu)}: ${F.m(r.end)}\n${B.vn(cm)}: ${F.m(b.end)} (Δ ${F.dm(r.end - b.end)})`)}"/>`;
-          s += `<text class="lab" x="${cx + bw * 0.35}" y="${Math.min(y(r.end), y(b.end)) - 6}" text-anchor="middle">${esc(F.n(r.end / 1e6, 1))}</text>`;
-          s += `<text x="${cx}" y="${h - 12}" text-anchor="middle">Q${i + 1}${qn(cu, i)}</text>`;
-        });
-        s += `<line class="axis" x1="${pl}" x2="${w - pr}" y1="${y(0)}" y2="${y(0)}"/>`;
-        s += `<line x1="${pl}" x2="${w - pr}" y1="${y(mn)}" y2="${y(mn)}" style="stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4"/><text x="${w - pr}" y="${y(mn) - 6}" text-anchor="end" style="fill:var(--bad)">${esc(L('Convenant', 'Covenant'))}</text>`;
-        return s + '</svg>';
-      };
-      const qmk = i => (B.isFc(cu) ? (i === 0 ? 'ac' : 'fc') : vmk(cu));
-      const tbl = H`<table><thead><tr><th class="tl">k USD</th>${rf.map((r, i) => H`<th>${mk(qmk(i))}Q${i + 1}</th>`)}<th>${mk(vmk(cu))}${sv(cu)} ${L('jaar', 'year')}</th><th>${mk(vmk(cm))}${sv(cm)} ${L('jaar', 'year')}</th><th>Δ</th></tr></thead><tbody>${KR.map(([k, ln, le, t]) => { const f = fy(rf, k), b = fy(rb, k), cx = c => cxa('kas', k, c, cu, cm); return H`<tr class="${t === 2 ? 'tot2' : t ? 'tot' : ''}"><th class="tl" scope="row">${L(ln, le)}</th>${rf.map((r, i) => H`<td${cx('q' + i)}>${fk(r[k])}</td>`)}<td${cx('fy')}><b>${fk(f)}</b></td><td${cx('fyb')}>${fk(b)}</td><td class="${cls(f - b, 500)}"${cx('d')}>${F.dk(f - b)}</td></tr>`; })}</tbody></table>`;
-      const h1 = L(`Kas eind 2027 ${F.m(rf[3].end)}, ${F.m(Math.abs(de))} ${de < 0 ? 'lager' : 'hoger'} dan ${vw(cm)}; laagste stand ${F.m(low.v)} in Q${low.q + 1}`, `Cash at end of 2027 ${F.m(rf[3].end)}, ${F.m(Math.abs(de))} ${de < 0 ? 'lower' : 'higher'} than ${vw(cm)}; lowest balance ${F.m(low.v)} in Q${low.q + 1}`);
-      const below = rf.some(r => r.end < mn);
-      return H`<div class="rp"><div class="vh"><div><h1>${h1}</h1><p>${L(`${B.vn(cu)} tegen ${B.vn(cm)} · kwartaalprognose vanuit EBITDA, dokkingen, investeringen en financiering · convenant minimum ${F.m(mn)}`, `${B.vn(cu)} against ${B.vn(cm)} · quarterly forecast from EBITDA, drydockings, capex and financing · covenant minimum ${F.m(mn)}`)}</p></div></div>
-        ${fell ? H`<p class="uitleg">${L('Voor Actual 2026 is in het prototype geen kasprognose beschikbaar; dit scherm toont daarom FC1 2027 tegen Budget 2027.', 'The prototype has no cash forecast for Actual 2026; this screen therefore shows FC1 2027 against Budget 2027.')}</p>` : ''}
-        ${A.uitleg(L(H`Indirecte kasprognose per kwartaal. De EBITDA komt uit de W&V, de ${A.term('dokking', 'dokkingen')} uit Dokkingen, nieuwbouw, lening, verkoop en de investeringen in ${A.term('overigeactiva', 'overige activa')} uit Afschrijvingen & activa, rente en belastingen uit Overige posten. Afschrijvingen kosten geen kas en staan hier dus niet. De kasstroom staat altijd per kwartaal over het hele jaar, los van de gekozen periode. De rode lijn is het ${A.term('convenant', 'convenant')}.`, H`Indirect cash forecast per quarter. EBITDA comes from the P&L, ${A.term('dokking', 'drydockings')} from Drydockings, newbuilding, loan, sale and the investments in ${A.term('overigeactiva', 'other assets')} from Depreciation & assets, interest and taxes from Other items. Depreciation is not a cash item, so it does not appear here. Cash flow is always shown per quarter for the full year, regardless of the selected period. The red line is the ${A.term('convenant', 'covenant')}.`))}
-        <div class="kpis">
-          ${A.kpi(H`${L('Kas eind 2027', 'Cash at end of 2027')}${A.info('r-kas-end')}`, F.n(rf[3].end / 1e6, 1), MLN(), `${F.dm(de)} ${vsW(cm)}`, cls(de, 5e4))}
-          ${A.kpi(H`${L('Laagste kwartaalstand', 'Lowest quarter-end balance')}${A.info('r-kas-low')}`, F.n(low.v / 1e6, 1), MLN(), L(`Q${low.q + 1} · ${F.m(Math.abs(low.v - mn))} ${low.v < mn ? 'onder' : 'boven'} convenant`, `Q${low.q + 1} · ${F.m(Math.abs(low.v - mn))} ${low.v < mn ? 'below' : 'above'} covenant`), low.v - mn < 2e6 ? 'neg' : '')}
-          ${A.kpi(H`${L('Netto kasstroom', 'Net cash flow')}${A.info('r-kas-net')}`, F.n((rf[3].end - rf[0].begin) / 1e6, 1), MLN(), `${sv(cm)} ${F.m(rb[3].end - rb[0].begin)}`, '')}
-          ${A.kpi(H`${L('Dokkingen', 'Drydockings')}${A.info('r-kas-dock')}`, F.n(-fy(rf, 'dock') / 1e6, 1), MLN(), `${F.dm(fy(rf, 'dock') - fy(rb, 'dock'))} ${vsW(cm)}`, cls(fy(rf, 'dock') - fy(rb, 'dock'), 5e4))}
-        </div>
-        ${A.figure('kas', H`${below ? L('De kas zakt in minstens één kwartaal onder het convenant', 'Cash falls below the covenant in at least one quarter') : L(`De kas blijft elk kwartaal boven het convenant; de krapste stand is Q${low.q + 1}`, `Cash stays above the covenant every quarter; the tightest point is Q${low.q + 1}`)}${A.info('r-kas-chart')}`, L(`Eindstand per kwartaal in mln USD. Links ${B.vn(cm)}, rechts ${B.vn(cu)}. Open kader = budget, zwart = actual, gearceerd = forecast. Rode stippellijn = convenant minimum.`, `Closing balance per quarter in USD m. Left ${B.vn(cm)}, right ${B.vn(cu)}. Outline = budget, black = actual, hatched = forecast. Red dashed line = covenant minimum.`), A.chart(chartFn), tbl)}
-        <section class="card"><h2>${L('Kasstroomoverzicht', 'Cash flow statement')}</h2><p class="sub">${L(`Duizenden USD · ${B.isFc(cu) ? 'Q1 = actual, Q2–Q4 = forecast · ' : ''}laagste stand ${B.vn(cm)} ${F.m(lowB)}`, `Thousands of USD · ${B.isFc(cu) ? 'Q1 = actual, Q2–Q4 = forecast · ' : ''}lowest balance ${B.vn(cm)} ${F.m(lowB)}`)}</p><div class="scroll">${tbl}</div></section></div>`;
+      const cu = S.ver, cm = balCmp(cu), b = B.bal(cu), y = yr(cu);
+      const head = H`<div class="vh"><div><h1>${L('Balans & kasstroom', 'Balance sheet & cash flow')}${A.info('r-kas')}</h1><p>${L(`Groep · ${B.vn(cu)} tegenover ${B.vn(cm)} · alleen lezen`, `Group · ${B.vn(cu)} against ${B.vn(cm)} · read-only`)}</p></div><div class="acts">${goBtn('bal', '', '', IN())}</div></div>`;
+      if (!b) return H`<div class="rp">${head}
+        <p class="uitleg">${L(`Voor ${B.vn(cu)} toont het prototype alleen de eindbalans per 31-12-${y}. De kasstroom en de maandbalansen van ${y} zitten niet in het prototype. Kies een forecast of budget voor het hele overzicht.`, `For ${B.vn(cu)} the prototype only shows the closing balance at 31-12-${y}. The cash flow and the monthly balance sheets of ${y} are not in the prototype. Choose a forecast or budget for the full overview.`)}</p>
+        <section class="card"><h2>Balance Sheet</h2><p class="sub">${L(`Duizenden USD. De vergelijking is de beginbalans van ${B.vn(cm)} op dezelfde datum.`, `Thousands of USD. The comparison is the opening balance of ${B.vn(cm)} on the same date.`)}</p><div class="scroll">${A.balTable(cu, cm, 'bs', 'Y')}</div></section></div>`;
+      return H`<div class="rp">${head}
+        ${A.uitleg(L(H`De balans en de ${A.term('kasstroom', 'kasstroom')} per maand voor de groep, alleen lezen. Ze volgen uit de W&V, ${A.term('dokking', 'Dokkingen')}, Afschrijvingen & activa en de kaarten op het invoerscherm Balans & kasstroom. Klik op een getal voor de opbouw en de bron. De regelnamen zijn Engels, zoals in het scheepstemplate; maanden met actuals staan grijs.`, H`The balance sheet and the ${A.term('kasstroom', 'cash flow')} by month for the group, read-only. They follow from the P&L, ${A.term('dokking', 'Drydockings')}, Depreciation & assets and the cards on the Balance sheet & cash flow input screen. Click a number for its build-up and source. The line names are in English, as in the vessel template; months with actuals are grey.`))}
+        ${A.balKpis(cu, cm)}
+        ${A.liqFigure(cu, cm)}
+        ${A.balOverviews(cu, cm)}</div>`;
     },
     after
   };
@@ -1093,17 +1065,18 @@
   function scResults() {
     const sc = S.sc, base = B.pl('FC'), scn = B.pl('FC', 'all', sc), ref = scRef(), bu = B.pl(ref);
     const t = (P, k) => sum(P[k]);
-    const cash = B.cash('FC'), dEb = M12.map(m => scn.ebitda[m] - base.ebitda[m]);
-    const qEnd = cash.map((r, q) => r.end + sum(dEb, M12.filter(m => m <= q * 3 + 2)));
-    const low = Math.min(...qEnd), lowQ = qEnd.indexOf(low) + 1;
+    // kasimpact: laagste Free Cash excl. Contingency Reserve in de forecastmaanden van FC1 met dit scenario (B.bal met sc: de W&V en het
+    // voorstel voor Trade receivables/payables veranderen, ingevulde werkkapitaalstanden blijven staan)
+    const bl = B.bal('FC', sc), fm = M12.filter(m => m > bl.am).length ? M12.filter(m => m > bl.am) : M12, mn = bl.liq[0].min;
+    const lowO = fm.reduce((a2, m) => (bl.liq[m].free < a2.v ? { v: bl.liq[m].free, m } : a2), { v: Infinity, m: fm[0] }), low = lowO.v;
     let be = null;
     const f = x => nrOf({ ...sc, rate: x });
     let lo = -60, hi = 60;
     const flo = f(lo), fhi = f(hi);
     if (flo < 0 && fhi > 0) { for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2, fm = f(mid); if (fm < 0) lo = mid; else hi = mid; } be = (lo + hi) / 2; }
     const tile = (l, k) => { const v = t(scn, k), b = t(base, k), u = t(bu, k); return A.kpi(l, F.n(v / 1e6, 1), MLN(), H`${F.dm(v - b)} ${L('t.o.v. FC1', 'vs FC1')} · ${F.dm(v - u)} ${vsW(ref)}`, cls(v - b, 5e4)); };
-    const under = low < B.CASH.min;
-    return H`<h2 class="sr">${L('Uitkomst', 'Outcome')}</h2><div class="kpis">${tile(H`${L('Netto resultaat', 'Net result')}${A.info('r-sc-out')}`, 'nr')}${tile('EBITDA', 'ebitda')}${tile(pn('tr'), 'tr')}${A.kpi(L('Laagste kasstand (indicatie)', 'Lowest cash balance (indicative)'), F.n(low / 1e6, 1), MLN(), `Q${lowQ} · ${under ? L('onder het convenant', 'below the covenant') : F.m(low - B.CASH.min) + L(' boven convenant', ' above covenant')}`, under ? 'neg' : '')}</div>
+    const under = low < mn, rng = `${MND[fm[0]]}–${MND[fm[fm.length - 1]]}`;
+    return H`<h2 class="sr">${L('Uitkomst', 'Outcome')}</h2><div class="kpis">${tile(H`${L('Netto resultaat', 'Net result')}${A.info('r-sc-out')}`, 'nr')}${tile('EBITDA', 'ebitda')}${tile(pn('tr'), 'tr')}${A.kpi(H`${L(`Laagste vrije kas ${rng}`, `Lowest free cash ${rng}`)}${A.info('r-sc-kas')}`, F.n(low / 1e6, 1), MLN(), L(`${MND[lowO.m]} · ${F.m(Math.abs(low - mn))} ${under ? 'onder' : 'boven'} het minimum`, `${MND[lowO.m]} · ${F.m(Math.abs(low - mn))} ${under ? 'below' : 'above'} the minimum`), under ? 'neg' : '')}</div>
       <p class="uitleg" style="${be != null && be > -3 ? 'background:var(--warn-soft)' : ''}">${be == null ? L('Het netto resultaat blijft binnen een bandbreedte van ±60% in hire per day aan één kant van nul.', 'Net result stays on one side of zero across a hire-per-day range of ±60%.') : L(`Met de andere instellingen zoals ze nu staan, wordt het netto resultaat nul bij een hire per day van ${F.dp(be)} t.o.v. FC1 (vanaf april). Dat is het break-evenpunt voor de rest van het jaar.`, `With the other settings as they are now, net result reaches zero at a hire per day of ${F.dp(be)} vs FC1 (from April). That is the break-even point for the rest of the year.`)}</p>`;
   }
   CHGH.sc = el => {
@@ -1319,6 +1292,19 @@
     const vs = q === 'v' ? M.f(v) : q === 'd' ? M.df(v) : F.dp(v);
     const o = { ctx: `${routeName(S.route)} · ${fname(f)}`, row: M.l, col: kindCol(q, idx, va, vb), v, vs, u: q === 'p' ? '' : M.u, calc: [], src: srcTxt(m === 'da' ? 'afs' : lv === 'both' && (f.startsWith('cc:') || f.startsWith('ent:')) ? 'cc' : lv, va, idx), links: cxLinks(lv, f, m) };
     const pf = M.f;
+    if (m === 'oi' && q !== 'p' && a != null) { // other income: de bedragen uit Overige posten + het boekresultaat op verkochte schepen (Balans & kasstroom, kaart 1)
+      const sl = ver => (ver ? B.sales(ver).filter(x => idx.includes(x.m) && Math.abs(x.res) >= 0.5) : []), sa = sl(va), sb = q === 'd' ? sl(vb) : [];
+      if (sa.length || sb.length) {
+        const nm = x => (A.ves(x.vid) || {}).naam || x.vid, tot = xs => xs.reduce((t, x) => t + x.res, 0), dd = q === 'd';
+        const rows = [{ l: L('Other income uit Overige posten', 'Other income from Other items'), v: (dd ? a - b : a) - tot(sa) + tot(sb) },
+          ...sa.map(x => ({ l: L(`Boekresultaat verkoop ${nm(x)} (${MND[x.m]}${dd ? ', ' + B.short(va) : ''})`, `Book result on sale of ${nm(x)} (${MND[x.m]}${dd ? ', ' + B.short(va) : ''})`), v: x.res })),
+          ...sb.map(x => ({ l: L(`Boekresultaat verkoop ${nm(x)} (${MND[x.m]}, ${B.short(vb)})`, `Book result on sale of ${nm(x)} (${MND[x.m]}, ${B.short(vb)})`), v: -x.res }))];
+        o.calc.push(dd ? `${B.vn(va)} ${pf(a)} − ${B.vn(vb)} ${pf(b)} = ${M.df(a - b)}` : L('Other income = de bedragen uit Overige posten + het boekresultaat op verkochte schepen (opbrengst − commissie en kosten − boekwaarde, in de verkoopmaand)', 'Other income = the amounts from Other items + the book result on vessels sold (proceeds − commission and costs − book value, in the month of sale)'));
+        o.tbl = { h: dd ? L('Opbouw van de afwijking', 'Build-up of the variance') : L('Opbouw', 'Build-up'), op: 'sum', rows, fmt: dd ? M.df : pf, tot: v, totL: dd ? 'Δ' : null, totS: vs };
+        o.links.push(goBtn('bal', '', '', `${A.routeLabel('bal')}: ${L('verkoop van schepen', 'sale of vessels')}`));
+        return o;
+      }
+    }
     if (m === 'da' && q !== 'p') { // afschrijvingen: opbouw uit Afschrijvingen & activa
       const pa = daParts(va, idx), pb = q === 'd' ? daParts(vb, idx) : null;
       o.calc.push(q === 'd' ? `${B.vn(va)} ${pf(a)} − ${B.vn(vb)} ${pf(b)} = ${M.df(a - b)}` : L('Afschrijvingen = schepen + dokkingen (bestaand en nieuw) + overige activa; kosten negatief', 'Depreciation = vessels + drydockings (existing and new) + other assets; costs negative'));
@@ -1403,46 +1389,54 @@
     if (k === 'DD') o.links.push(goBtn('dokken', '', '', L('Naar Dokkingen', 'Go to Drydockings')));
     return o;
   }
-  // kas: post uit het kasstroomoverzicht
-  function cxKas([k, col, va, vb]) {
-    const rf = B.cash(va), rb = B.cash(vb), kr = KR.find(x => x[0] === k), y = yr(va);
-    const fy = (rows, kk) => (kk === 'begin' ? rows[0].begin : kk === 'end' ? rows[3].end : rows.reduce((s, r) => s + r[kk], 0));
-    const qi = col[0] === 'q' ? +col[1] : null, ver = col === 'fyb' ? vb : va, rows = col === 'fyb' ? rb : rf;
-    const v = col === 'd' ? fy(rf, k) - fy(rb, k) : qi != null ? rf[qi][k] : fy(rows, k);
-    const ms = qi != null ? [qi * 3, qi * 3 + 1, qi * 3 + 2] : M12;
-    const qlab = i => `Q${i + 1} ${y}${B.isFc(va) ? (i <= Math.floor(LAST / 3) ? ' (actual)' : ' (forecast)') : ''}`;
-    const colL = col === 'd' ? `${L('Jaar', 'Year')} · Δ ${B.vn(va)} − ${B.vn(vb)}` : qi != null ? `${qlab(qi)} · ${B.vn(va)}` : `${L('Jaar', 'Year')} ${yr(ver)} · ${B.vn(ver)}`;
-    const SRCK = { ebitda: L('W&V (EBITDA uit de invoer per schip en kostenplaats)', 'P&L (EBITDA from the input per vessel and cost centre)'), dock: L('Dokkingen (dokkosten per dokregel en maand)', 'Drydockings (drydock costs per drydock line and month)'), nb: L('Afschrijvingen & activa: investeringen en desinvesteringen in schepen (vast in dit prototype)', 'Depreciation & assets: investments and divestments in vessels (fixed in this prototype)'), oa: L('Afschrijvingen & activa: investeringen in overige activa per maand', 'Depreciation & assets: investments in other assets by month'), int: L('Overige posten (rentelasten en financiële baten)', 'Other items (interest expense and financial income)'), rep: L('Leningschema (vast in dit prototype)', 'Loan schedule (fixed in this prototype)'), tax: L('Overige posten (belastingen)', 'Other items (taxes)') };
-    SRCK.loan = SRCK.sale = SRCK.nb;
-    const o = { ctx: `${routeName('kas')} · ${L('Kasstroomoverzicht', 'Cash flow statement')}`, row: L(kr[1], kr[2]), col: colL, v, vs: col === 'd' ? F.dk(v) : fk(v), u: 'k USD', calc: [], links: [] };
-    o.src = `${SRCK[k] || L('Berekend uit de posten van het kasstroomoverzicht', 'Calculated from the items of the cash flow statement')}; ${acTxt(ver, ms)}; ${L('versie', 'version')} ${B.vn(ver)}`;
-    const lnk = { ebitda: ['pl', L('Naar de W&V', 'Go to the P&L')], dock: ['dokken', IN()], nb: ['afs', IN()], oa: ['afs', IN()], loan: ['afs', IN()], sale: ['afs', IN()], int: ['overig', IN()], tax: ['overig', IN()] }[k];
-    if (lnk) o.links.push(goBtn(lnk[0], '', '', lnk[1]));
-    if (col === 'd') { o.calc.push(`${B.vn(va)} ${fk(fy(rf, k))} − ${B.vn(vb)} ${fk(fy(rb, k))}`); o.tbl = diffTbl(fy(rf, k), fy(rb, k), va, vb, fk, F.dk); return o; }
-    const items = KR.filter(x => !['begin', 'net', 'end'].includes(x[0]));
-    if (qi == null) { // jaar: per kwartaal, of begin- en eindstand
-      if (k === 'begin') o.calc.push(L(`Kas op 1 januari ${yr(ver)}: de eindstand van het vorige jaar`, `Cash on 1 January ${yr(ver)}: the closing balance of the previous year`));
-      else if (k === 'end') { o.calc.push(L('Beginstand + netto kasstroom van het jaar', 'Opening balance + net cash flow for the year')); o.tbl = { op: 'sum', rows: [{ l: L('Beginstand', 'Opening balance'), v: rows[0].begin }, { l: L('Netto kasstroom', 'Net cash flow'), v: fy(rows, 'net') }], fmt: fk, tot: v }; }
-      else o.tbl = { h: L('Opbouw per kwartaal', 'Build-up by quarter'), op: 'sum', rows: rows.map((r, i) => ({ l: `Q${i + 1}`, v: r[k] })), fmt: fk, tot: v };
+  // bal: cel uit Balance Sheet of cash flow statement (A.balTable): sheet|regel|kolom|versie|vergelijking, met kolom = maand (0–11),
+  // q0–q3, y (jaar of 31-12), o (beginbalans), c (vergelijking) of d (Δ). De opbouw komt uit B.balWhy en telt op tot de waarde.
+  const BALSUB = { cfo: ['ebitda', 'prov', 'wc', 'other'], cfi: ['inv', 'divest'], cff: ['debt', 'eq'], net: ['cfo', 'cfi', 'cff'] };
+  const BALTOT = { tfa: 1, tca: 1, tassets: 1, tlt: 1, tcl: 1, tliab: 1, chk: 1 };
+  const balSrc = (sheet, k) => {
+    const W = B.WCK.includes(k), S2 = {
+      bs: { intang: L('Afschrijvingen & activa: investeringen en afschrijving van de overige activa', 'Depreciation & assets: investments in and depreciation of other assets'), othtang: null, fleet: L('Dokkingen (dokkosten), kaart 2 Investeringen (nieuwbouw), Afschrijvingen & activa (afschrijving) en kaart 1 Verkoop van schepen (boekwaarde)', 'Drydockings (drydock cost), card 2 Investments (newbuilds), Depreciation & assets (depreciation) and card 1 Sale of vessels (book value)'), ffa: L('Beginbalans; blijft in het prototype gelijk', 'Opening balance; unchanged in the prototype'), othlt: null, cash: L('Volgt uit de kasstroom', 'Follows from the cash flow'), equity: L('W&V (netto resultaat) en kaart 5 Eigen vermogen', 'P&L (net result) and card 5 Equity'), teq: null, mortgage: L('Kaart 3 Financiering en kaart 1 Verkoop van schepen (aflossing bij verkoop)', 'Card 3 Financing and card 1 Sale of vessels (repayment on sale)') },
+      cf: { ebitda: L('W&V', 'P&L'), prov: L('Mutatie van Provisions in de Balance Sheet (kaart 4)', 'Change in Provisions in the Balance Sheet (card 4)'), wc: L('Mutatie van de werkkapitaalstanden in de Balance Sheet (kaart 4)', 'Change in the working capital balances in the Balance Sheet (card 4)'), other: L('W&V: financiële baten en lasten, belastingen en other income zonder het boekresultaat op verkopen', 'P&L: financial income and expenses, taxes and other income without the book result on sales'), inv: L('Dokkingen, kaart 2 Investeringen en Afschrijvingen & activa (overige activa)', 'Drydockings, card 2 Investments and Depreciation & assets (other assets)'), divest: L('Kaart 1 Verkoop van schepen', 'Card 1 Sale of vessels'), debt: L('Kaart 3 Financiering en kaart 1 Verkoop van schepen', 'Card 3 Financing and card 1 Sale of vessels'), eq: L('Kaart 5 Eigen vermogen', 'Card 5 Equity'), fx: L('W&V (koersverschillen)', 'P&L (exchange differences)'), opening: L('Cash at bank in de beginbalans, daarna de stand eind vorige maand', 'Cash at bank in the opening balance, then the balance at the end of the previous month'), closing: L('Volgt uit de kasstroom', 'Follows from the cash flow') }
+    }[sheet];
+    S2.othtang = S2.intang; S2.othlt = S2.ffa; S2.teq = S2.equity;
+    if (sheet === 'bs' && W) return L('Kaart 4 Werkkapitaal en voorzieningen: ingevulde standen, lineair daartussen en een voorstel in december; actualmaanden uit de administratie', 'Card 4 Working capital and provisions: entered balances, linear in between and a proposal in December; actual months from the accounts');
+    return S2[k] || L('Som van de regels erboven', 'Sum of the lines above');
+  };
+  function cxBal([sheet, k, col, va, vb]) {
+    const isBS = sheet === 'bs', rl = (isBS ? B.BSL : B.CFL).find(r => r.k === k) || { l: k, t: 'line' }, b = B.bal(va), bc = vb && B.hasBal(vb) ? B.bal(vb) : null, bfk = A.balFk;
+    const qi = col[0] === 'q' ? +col[1] : null, mi = /^\d+$/.test(col) ? +col : null;
+    const ms = mi != null ? [mi] : qi != null ? [qi * 3, qi * 3 + 1, qi * 3 + 2] : M12;
+    const valOf = (bb, mm) => (isBS ? bb.bs[mm[mm.length - 1]][k] : k === 'opening' ? bb.cf[mm[0]].opening : k === 'closing' ? bb.cf[mm[mm.length - 1]].closing : sum(bb.cf.map(c => c[k]), mm));
+    // vergelijking: balans op 31-12 van cmp (of, bij een versie zonder maandbalans, de beginbalans van cmp); kasstroom over het jaar van cmp
+    const cmpV = () => (isBS ? (b ? (B.balClose(vb) || {})[k] : bc ? B.balTotals({ ...bc.open })[k] : (B.balClose(vb) || {})[k]) : bc ? valOf(bc, M12) : null);
+    const endV = () => (isBS ? (b ? b.bs[11][k] : (B.balClose(va) || {})[k]) : valOf(b, M12));
+    const y = yr(va), mlab = mi != null ? `${mlong(mi)} ${y}` : qi != null ? `Q${qi + 1} ${y}` : isBS ? `31-12-${y}` : L(`Jaar ${y}`, `Year ${y}`);
+    const actL = mm => (b && mm[mm.length - 1] <= b.am ? ' (actual)' : '');
+    let v, colL, ver = va;
+    if (col === 'd') { const c = cmpV(); v = c == null ? null : endV() - c; colL = `Δ ${B.vn(va)} − ${B.vn(vb)}`; }
+    else if (col === 'c') { ver = vb; v = cmpV(); colL = isBS ? `${B.vn(vb)} · 31-12-${b ? yr(vb) : yr(vb) - 1}` : `${B.vn(vb)} · ${L('jaar', 'year')} ${yr(vb)}`; }
+    else if (col === 'o') { v = b.open[k]; colL = `${B.vn(va)} · ${L('beginbalans', 'opening balance')} 31-12-${y - 1}`; }
+    else { v = b ? valOf(b, ms) : endV(); colL = `${B.vn(va)} · ${mlab}${actL(ms)}`; }
+    const vs = v == null ? '–' : col === 'd' && !(isBS && k === 'chk') ? F.dk(v) : bfk(v);
+    const o = { ctx: `${routeName(S.route)} · ${isBS ? 'Balance Sheet' : 'Consolidated cash flow statement'}`, row: rl.l, col: colL, v, vs, u: v == null ? '' : 'k USD', calc: [], links: [] };
+    o.src = `${balSrc(sheet, k)}; ${B.vn(ver)}`;
+    o.links.push(goBtn('bal', '', '', `${IN()}: ${A.routeLabel('bal')}`));
+    if (v == null) { o.calc.push(L(`${B.vn(vb)} heeft geen kasstroom of maandbalans in het prototype; vergelijken kan alleen op 31-12.`, `${B.vn(vb)} has no cash flow or monthly balance sheet in the prototype; comparison is only possible at 31-12.`)); return o; }
+    if (col === 'd') { const c = cmpV(), e = endV(); o.calc.push(`${B.vn(va)} ${bfk(e)} − ${B.vn(vb)} ${bfk(c)}`); o.tbl = diffTbl(e, c, va, vb, bfk, F.dk); return o; }
+    const vv = col === 'c' ? vb : va, bb = col === 'c' ? bc : b;
+    if (col === 'o' || !bb) { // beginbalans, of eindbalans zonder maandbalans
+      o.calc.push(col === 'o' || (col === 'c' && b) ? L(`Beginbalans per 31-12-${yr(vv) - 1}: ${A.balHerkomst(vv)}`, `Opening balance at 31-12-${yr(vv) - 1}: ${A.balHerkomst(vv)}`) : L(`Eindbalans per 31-12-${yr(vv) - (col === 'c' ? 1 : 0)} uit de administratie`, `Closing balance at 31-12-${yr(vv) - (col === 'c' ? 1 : 0)} from the accounts`));
+      if (col === 'c' && !b) o.calc[0] = L(`Beginbalans van ${B.vn(vb)}: ${A.balHerkomst(vb)}`, `Opening balance of ${B.vn(vb)}: ${A.balHerkomst(vb)}`);
       return o;
     }
-    const r = rf[qi], Lp = PL(va, 'all'), P = B.data[va].cash;
-    if (k === 'begin') o.calc.push(qi === 0 ? L(`Kas op 1 januari ${y}: de eindstand van het vorige jaar`, `Cash on 1 January ${y}: the closing balance of the previous year`) : L(`Gelijk aan de eindstand van Q${qi}`, `Equal to the closing balance of Q${qi}`));
-    else if (k === 'end') { o.calc.push(L('Beginstand + netto kasstroom van het kwartaal', 'Opening balance + net cash flow for the quarter')); o.tbl = { op: 'sum', rows: [{ l: L('Beginstand', 'Opening balance'), v: r.begin }, { l: L('Netto kasstroom', 'Net cash flow'), v: r.net }], fmt: fk, tot: v }; }
-    else if (k === 'net') o.tbl = { op: 'sum', rows: items.map(x => ({ l: L(x[1], x[2]), v: r[x[0]] })).filter(x => Math.abs(x.v) > 1e-9), fmt: fk, tot: v };
-    else if (k === 'ebitda' || k === 'tax') o.tbl = { h: L('Opbouw per maand', 'Build-up by month'), op: 'sum', rows: ms.map(m => ({ l: mlong(m), v: sum(Lp[k], [m]) })), fmt: fk, tot: v };
-    else if (k === 'int') o.tbl = { op: 'sum', rows: [{ l: tr('Rentelasten'), v: sum(Lp.fe, ms) }, { l: tr('Financiële baten'), v: sum(Lp.fi, ms) }], fmt: fk, tot: v };
-    else if (k === 'dock') { // per dokregel: kosten in de maanden van dit kwartaal
-      const dr = B.docks(va).filter(d => sum(d.c, ms)).map(d => { const mm = ms.filter(m => (+d.c[m] || 0) > 0 || (+d.d[m] || 0) > 0), dd = sum(d.d, ms); return { l: `${(A.ves(d.vid) || {}).naam || d.vid} · ${B.dtype(d.type).naam} (${mm.map(m => MND[m]).join(', ')}${dd ? ', ' + dkDays(dd) : ''})${dkNew(d, va) ? L(' · nieuw', ' · new') : ''}`, v: -sum(d.c, ms) }; });
-      if (dr.length) { o.calc.push(L('Dokkosten per dokregel in de maanden van dit kwartaal; de kosten worden geactiveerd en daarna afgeschreven', 'Drydock costs per drydock line in the months of this quarter; the costs are capitalised and then depreciated')); o.tbl = { op: 'sum', rows: dr, fmt: fk, tot: v }; } else o.calc.push(L('Geen dokkosten in dit kwartaal', 'No drydock costs in this quarter'));
-    }
-    else if (k === 'oa') { // per activum: investering in de maanden van dit kwartaal
-      const ar = B.oas(va).map(x => ({ x, c: sum(B.calcOa(va, x.id).cap, ms) })).filter(z => z.c).map(z => ({ l: `${tr(z.x.naam)} (${z.x.ent}${dkNew(z.x, va) ? L(', nieuw', ', new') : ''})`, v: -z.c }));
-      if (ar.length) { o.calc.push(L('Investeringen per activum in de maanden van dit kwartaal; de afschrijving staat in de W&V', 'Investments per asset in the months of this quarter; the depreciation is in the P&L')); o.tbl = { op: 'sum', rows: ar, fmt: fk, tot: v }; } else o.calc.push(L('Geen investeringen in overige activa in dit kwartaal', 'No investments in other assets in this quarter'));
-    }
-    else if (k === 'rep') o.calc.push(L(`Vaste aflossing volgens het leningschema: ${F.m(B.CASH.repay)} per kwartaal`, `Fixed repayment under the loan schedule: ${F.m(B.CASH.repay)} per quarter`));
-    else if (P && P[k] && ms.includes(P[k][0])) o.calc.push(L(`In ${mlong(P[k][0])}: ${F.m(P[k][1])}`, `In ${mlong(P[k][0])}: ${F.m(P[k][1])}`));
-    else o.calc.push(L('Niets in dit kwartaal', 'Nothing in this quarter'));
+    const mm = col === 'c' ? M12 : ms;
+    let rows = B.balWhy(vv, sheet, k, mm).map(x => ({ l: L(x.l, x.en), v: x.v }));
+    if (!rows.length && BALSUB[k]) rows = BALSUB[k].map(x => ({ l: (B.CFL.find(r => r.k === x) || {}).l, v: sum(bb.cf.map(c => c[x]), mm) }));
+    if (!isBS && k === 'divest' && !rows.length) o.calc.push(L('Geen verkoop van schepen in deze periode', 'No sale of vessels in this period'));
+    if (isBS && BALTOT[k]) o.calc.push(k === 'chk' ? L('TOTAL ASSETS − TOTAL LIABILITIES; hoort 0 te zijn', 'TOTAL ASSETS − TOTAL LIABILITIES; should be 0') : L('Som van de regels', 'Sum of the lines'));
+    else if (isBS && !['ffa', 'othlt'].includes(k) && !B.WCK.includes(k)) o.calc.push(mm[0] > 0 ? L('Stand eind vorige periode + mutaties in de periode', 'Balance at end of previous period + movements in the period') : L('Beginbalans + mutaties in de periode', 'Opening balance + movements in the period'));
+    if (rows.length) o.tbl = { h: L('Opbouw', 'Build-up'), op: 'sum', rows, fmt: bfk, tot: v };
+    if (!isBS && k === 'other') b.sales.filter(x => mm.includes(x.m)).forEach(x => o.calc.push(L(`De opbrengst van ${(A.ves(x.vid) || {}).naam || x.vid} staat bij Divestment tangible fixed assets; het boekresultaat (${F.n(x.res)}) zit in other income in de W&V maar is geen kas`, `The proceeds from ${(A.ves(x.vid) || {}).naam || x.vid} are under Divestment tangible fixed assets; the book result (${F.n(x.res)}) is in other income in the P&L but is not cash`)));
     return o;
   }
   // cc: kostensoort van één kostenplaats
@@ -1529,7 +1523,7 @@
       src: L(`Invoer en actuals van de bekeken versies (${B.vn(S.ver)} en ${B.vn(cmp())})`, `Input and actuals of the versions being viewed (${B.vn(S.ver)} and ${B.vn(cmp())})`)
     };
   }
-  const CXF = { mv: cxMv, fa: cxFa, tl: cxTl, kas: cxKas, cc: cxCc, brug: cxBrug, fte: cxFte };
+  const CXF = { mv: cxMv, fa: cxFa, tl: cxTl, bal: cxBal, cc: cxCc, brug: cxBrug, fte: cxFte };
   ACT.rcx = cell => {
     fresh();
     const [kind, ...p] = (cell.dataset.cx || 'gen').split('|');
@@ -1537,10 +1531,17 @@
     A.help.pop(cell, cxBox(o), `${L('Uitleg bij', 'Explanation of')} ${o.row}`, { cls: 'cxbox', cell: true });
   };
   // Na elke tekenbeurt: overige getalcellen markeren en per tabel één cel in de tabvolgorde (pijltjestoetsen voor de rest)
+  // Balance Sheet en cash flow statement (data-bx, uit A.balTable) krijgen soort bal, ook op het invoerscherm Balans & kasstroom
   A.hooks.push(() => {
-    if (!CXR.includes(S.route)) return;
-    $$('#view table').forEach(t => {
-      t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
+    const onBal = S.route === 'bal';
+    if (!CXR.includes(S.route) && !onBal) return;
+    $$('#view td[data-bx]').forEach(c => {
+      if (c.dataset.act || c.textContent.trim() === '–') return;
+      const t = c.closest('table');
+      c.dataset.act = 'rcx'; c.dataset.cx = ['bal', ...c.dataset.bx.split(':'), t.dataset.bver, t.dataset.bcmp || ''].join('|'); c.tabIndex = -1;
+    });
+    $$(onBal ? '#view table[data-sheet]' : '#view table').forEach(t => {
+      if (!onBal) t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
       const first = t.querySelector('td[data-act="rcx"]');
       if (first) first.tabIndex = 0;
     });
@@ -1677,11 +1678,6 @@
     'r-drill': T(['Uitsplitsing', 'Breakdown'], ['Een regel of kengetal uitgesplitst naar business en schip, of naar entiteit en kostenplaats, met de afwijking per maand.', 'A line or KPI broken down by business and vessel, or by entity and cost centre, with the variance per month.'], ['Zelfde rekenregels als de W&V. Gesorteerd van ongunstigste naar gunstigste afwijking.', 'Same calculation as the P&L. Sorted from least to most favourable variance.'], ['De grootste afwijkingen bovenaan horen een toelichting te hebben.', 'The largest variances at the top should have a comment.']),
     'r-kpitab': { t: ['Kengetallen per schip', 'KPIs by vessel'], what: ['Per schip de employed days, utilization, hire per day, TCE (per day), operating expenses per day en het trading result.', 'Per vessel the employed days, utilization, hire per day, TCE (per day), operating expenses per day and trading result.'], how: ['Trading result per kalenderdag = trading result ÷ calendar days, zodat schepen die een deel van het jaar varen vergelijkbaar zijn. Bij veel schepen (Crew Transfer heeft er 30) staan eerst de eerste 15 in de gekozen sortering; met de knop eronder zie je ze allemaal. Het totaal telt altijd alle schepen.', 'Trading result per calendar day = trading result ÷ calendar days, so vessels that sail part of the year can be compared. With many vessels (Crew Transfer has 30) the first 15 in the selected sort order are shown first; the button below shows them all. The total always includes every vessel.'], good: ['Operating expenses per day onder het streepje (vergelijking) en een positief trading result per dag.', 'Operating expenses per day below the tick (comparison) and a positive trading result per day.'], terms: ['bezetting', 'tce', 'opexdag', 'tarief'] },
     'r-kpibar': T(['Trading result per kalenderdag', 'Trading result per calendar day'], ['Welk schip het meest en het minst verdient per dag.', 'Which vessel earns the most and the least per day.'], ['Trading result ÷ calendar days in de vloot. Het grijze streepje is de vergelijkingsversie. Bij meer dan 20 schepen staan de beste en slechtste 8 in de grafiek; de tabelweergave en de knop Toon alle laten alle schepen zien.', 'Trading result ÷ calendar days in the fleet. The grey tick is the comparison version. With more than 20 vessels the chart shows the best and worst 8; the table view and the Show all button show every vessel.'], ['Alle staven rechts van nul en op of voorbij het streepje.', 'All bars to the right of zero and at or beyond the tick.']),
-    'r-kas-chart': T(['Kaspositie per kwartaal', 'Cash position per quarter'], ['De eindstand per kwartaal van beide versies tegen het convenant.', 'The quarter-end balance of both versions against the covenant.'], ['Beginstand + EBITDA − dokkingen − nieuwbouw − investeringen in overige activa + lening en verkoop − rente, aflossing en belasting.', 'Opening balance + EBITDA − drydockings − newbuilding − investments in other assets + loan and sale − interest, repayment and tax.'], ['Elk kwartaal ruim boven de rode lijn.', 'Every quarter well above the red line.']),
-    'r-kas-end': T(['Kas eind 2027', 'Cash at end of 2027'], ['De verwachte kasstand op 31 december.', 'The expected cash balance on 31 December.'], ['Eindstand Q4 uit het kasstroomoverzicht.', 'Q4 closing balance from the cash flow statement.'], ['Hoger dan de vergelijking en ruim boven het convenant.', 'Higher than the comparison and well above the covenant.']),
-    'r-kas-low': T(['Laagste kwartaalstand', 'Lowest quarter-end balance'], ['Het krapste moment van het jaar.', 'The tightest point of the year.'], ['Minimum van de vier eindstanden.', 'Minimum of the four quarter-end balances.'], ['Minstens 2 mln boven het convenant; daaronder kleurt het rood.', 'At least 2 m above the covenant; below that it turns red.']),
-    'r-kas-net': T(['Netto kasstroom', 'Net cash flow'], ['De verandering van de kas over het jaar.', 'The change in cash over the year.'], ['Eindstand Q4 − beginstand Q1.', 'Q4 closing balance − Q1 opening balance.'], ['Positief, of een daling die door geplande investeringen verklaard wordt.', 'Positive, or a decline explained by planned capex.']),
-    'r-kas-dock': T(['Dokkingen', 'Drydockings'], ['De uitgaven aan dokkingen in het jaar.', 'Spending on drydockings in the year.'], ['Som van de dokkosten van alle dokregels uit Dokkingen.', 'Sum of the drydock costs of all drydock lines from Drydockings.'], ['In lijn met het budget; extra dokkingen hebben een toelichting.', 'In line with the budget; extra drydockings have a comment.']),
     'r-brug': T(['Brug tussen twee versies', 'Bridge between two versions'], ['Hoe je van het resultaat in de vergelijkingsversie naar de bekeken versie komt.', 'How you get from the result in the comparison version to the selected version.'], ['Geconsolideerd, zonder interne fees. Vlootwijzigingen = trading result excl. fees van de maanden dat een schip maar in één versie vaart. Dokkingen = verschil in drydock days × hire per day. Volume = overige verschillen in employed days × hire per day van de vergelijking. Hire per day = employed days × verschil in hire per day (vaste bedragen voor charter hire tellen hier mee). Daarna overige omzet en voyage related expenses (inclusief commissions, zonder C&O fee), operating expenses excl. fees, G&A en de posten onder het EBITDA.', 'Consolidated, without internal fees. Fleet changes = trading result excl. fees of the months a vessel sails in only one version. Drydockings = difference in drydock days × hire per day. Volume = other differences in employed days × hire per day of the comparison. Hire per day = employed days × difference in hire per day (fixed amounts for charter hire count here). Then other revenue and voyage related expenses (including commissions, without the C&O fee), operating expenses excl. fees, G&A and items below EBITDA.'], ['Weinig grote stappen, en elke grote stap is verklaard.', 'Few large steps, and every large step is explained.']),
     'r-regels': T(['Afwijking per W&V-regel', 'Variance by P&L line'], ['De tien regels met de grootste afwijking.', 'The ten lines with the largest variance.'], ['Bekeken versie − vergelijking per regel, voor de gekozen periode.', 'Selected version − comparison per line, for the selected period.'], ['Korte balken; lange balken hebben een toelichting.', 'Short bars; long bars have a comment.']),
     'r-ic': T(['Geëlimineerde interne fees', 'Eliminated internal fees'], ['De interne fees die de schepen betalen aan de eigen entiteiten, en het trading result zoals de businesses het invullen.', 'The internal fees the vessels pay to the group’s own entities, and the trading result as the businesses enter it.'], ['Intercompany fees = C&O fee + insurance management fee + ship management fees internal + ICT support fee, als kosten (negatief). Trading result = trading result excl. fees + intercompany fees; dat is het getal op Schepen, Vloot-KPI’s en Per schip. De W&V zelf telt deze regels niet mee.', 'Intercompany fees = C&O fee + insurance management fee + ship management fees internal + ICT support fee, as costs (negative). Trading result = trading result excl. fees + intercompany fees; that is the figure on Vessels, Fleet KPIs and By vessel. The P&L itself leaves these lines out.'], ['De fees bewegen mee met de omzet (de C&O fee is 2,5% van de gross revenue); een sprong zonder omzetverschil vraagt om uitleg.', 'The fees move with revenue (the C&O fee is 2.5% of gross revenue); a jump without a revenue difference needs explaining.']),
@@ -1709,7 +1705,8 @@
     'r-k-delta': T(['Waar de afwijking zit', 'Where the variance is'], ['De afwijking per kostensoort.', 'The variance by cost type.'], ['Bekeken versie − vergelijking, kosten negatief: blauw is lager.', 'Selected version − comparison, costs negative: blue is lower.'], ['Korte balken.', 'Short bars.']),
     'r-k-fte-ch': T(['FTE per maand', 'FTE by month'], ['Het aantal FTE per maand, met de vergelijking als streepje.', 'FTE per month, with the comparison as a tick.'], ['Uit de invoer per kostenplaats.', 'From the input per cost centre.'], ['Op het streepje.', 'On the tick.']),
     'r-k-gpf-ch': T(['G&A per FTE per maand', 'G&A per FTE by month'], ['De kosten per medewerker door het jaar heen.', 'Costs per employee through the year.'], ['G&A van de maand ÷ FTE van de maand.', 'G&A of the month ÷ FTE of the month.'], ['Een vlak verloop; pieken horen bij advies of reizen.', 'A flat trend; peaks belong to advisory or travel.']),
-    'r-sc-out': T(['Uitkomst van het scenario', 'Scenario outcome'], ['Het resultaat van FC1 met de aannames van de schuifjes.', 'The FC1 result with the assumptions from the sliders.'], ['Alleen april t/m december verandert; de actuals blijven staan.', 'Only April to December change; the actuals stay.'], ['Ook in het pessimistische scenario een positief resultaat en kas boven het convenant.', 'A positive result and cash above the covenant even in the pessimistic scenario.']),
+    'r-sc-out': T(['Uitkomst van het scenario', 'Scenario outcome'], ['Het resultaat van FC1 met de aannames van de schuifjes.', 'The FC1 result with the assumptions from the sliders.'], ['Alleen april t/m december verandert; de actuals blijven staan.', 'Only April to December change; the actuals stay.'], ['Ook in het pessimistische scenario een positief resultaat en vrije kas boven het minimum.', 'A positive result and free cash above the minimum even in the pessimistic scenario.']),
+    'r-sc-kas': T(['Laagste vrije kas in het scenario', 'Lowest free cash in the scenario'], ['Het krapste moment in de forecastmaanden van FC1 als het scenario uitkomt.', 'The tightest point in the forecast months of FC1 if the scenario happens.'], ['Free Cash excl. Contingency Reserve uit de balans en kasstroom per maand: de W&V volgt het scenario, en daarmee het voorstel voor Trade receivables en Trade payables; ingevulde werkkapitaalstanden, investeringen en financiering blijven staan. De actualmaanden veranderen niet en tellen niet mee.', 'Free Cash excl. Contingency Reserve from the monthly balance sheet and cash flow: the P&L follows the scenario, and with it the proposal for Trade receivables and Trade payables; entered working capital balances, investments and financing stay as they are. The actual months do not change and do not count.'], ['Boven de minimale liquiditeit die op Balans & kasstroom is ingesteld; daaronder kleurt de tegel rood.', 'Above the minimum liquidity set on Balance sheet & cash flow; below it the tile turns red.']),
     'r-tornado': T(['Tornadodiagram', 'Tornado chart'], ['Welke aanname het netto resultaat het meest beïnvloedt.', 'Which assumption affects net result most.'], ['Elke aanname apart naar laag en hoog; de rest blijft op basis.', 'Each assumption separately to low and high; the rest stays at base.'], ['Weet welke twee aannames het zwaarst wegen en onderbouw die het best.', 'Know which two assumptions weigh most and support those best.']),
     'r-abf': T(['Verloop per maand', 'Monthly trend'], ['De gekozen maatstaf per maand in drie versies.', 'The selected measure per month in three versions.'], ['Doorgetrokken = actual, gestippeld = forecast.', 'Solid = actual, dashed = forecast.'], ['De forecast sluit aan op de actuals en het seizoenspatroon.', 'The forecast connects to the actuals and the seasonal pattern.']),
     'r-acc': T(['Voorspelkracht', 'Forecast accuracy'], ['Hoe dicht eerdere versies bij de uitkomst van 2026 lagen.', 'How close earlier versions came to the 2026 outcome.'], ['(Voorspeld − uitkomst) ÷ uitkomst.', '(Forecast − outcome) ÷ outcome.'], ['Binnen ±3%, en niet steeds aan dezelfde kant.', 'Within ±3%, and not always on the same side.']),

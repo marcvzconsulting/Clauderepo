@@ -502,6 +502,7 @@
 
   let busy = false;
   async function download(uid, ver = S.ver) {
+    if (NOXL[uid]) { A.toast(noTpl()); return; }
     if (busy) return;
     const shs = unitSheets(uid, ver), calc = hasCalc(uid), lock = A.canEdit(uid, ver) ? '' : A.lockMsg(uid, ver), un = uName(uid), vn = B.vn(ver), biz = isBiz(uid);
     if (!shs.length) { A.toast(L(`${un} heeft geen invoer in ${vn}.`, `${un} has no input in ${vn}.`)); return; }
@@ -913,13 +914,18 @@
   inp.addEventListener('change', () => { const f = inp.files && inp.files[0], uid = pend; pend = null; inp.value = ''; if (f && uid) upload(uid, f); });
   inp.addEventListener('cancel', () => { pend = null; inp.value = ''; });
 
+  // Onderdelen zonder Excel-sjabloon: hun kaarten vul je op het scherm in
+  const NOXL = { bal: 1 };
+  const noTpl = () => L('Voor Balans & kasstroom is er geen Excel-sjabloon.', 'There is no Excel template for Balance sheet & cash flow.');
   A.xlsTools = uid => {
+    if (NOXL[uid]) return H`<span class="note xlnone">${noTpl()}</span>`;
     const ed = A.canEdit(uid), lock = ed ? '' : A.lockMsg(uid);
     return H`<span class="xltools" role="group" aria-label="Excel"><button type="button" class="btn sm" data-act="xlsdown" data-u="${uid}" data-k="xls" data-m="down" data-tip="${L('De invoer van dit onderdeel als Excel-bestand, om offline in te vullen', 'The input of this unit as an Excel file, to fill in offline')}">${A.ico('download')}<span>${L('Excel downloaden', 'Download Excel')}</span></button><button type="button" class="btn sm" data-act="xlsup" data-u="${uid}" data-k="xls" data-m="up" ${ed ? '' : raw('aria-disabled="true"')} data-tip="${ed ? L('Een ingevuld Excel-bestand inlezen; je ziet eerst wat er verandert', 'Read in a filled-in Excel file; you see what changes first') : lock}">${A.ico('upload')}<span>${L('Excel uploaden', 'Upload Excel')}</span></button></span>`;
   };
   ACT.xlsdown = el => download(el.dataset.u);
   ACT.xlsup = el => {
     const uid = el.dataset.u;
+    if (NOXL[uid]) { A.toast(noTpl()); return; }
     if (!A.canEdit(uid)) { A.toast(A.lockMsg(uid)); return; }
     if (busy) return;
     pend = uid; inp.value = ''; inp.click();
@@ -935,7 +941,8 @@
     ['fte', ['FTE per entiteit en kostenplaats (totaal, eigen, inhuur)', 'FTE by entity and cost centre (total, employees, contractors)'], ['FTE', 'FTE']],
     ['dock', ['Dokkingen per dokregel en maand (schip, soort, bron, dagen, kosten)', 'Drydockings by drydock line and month (vessel, type, source, days, cost)'], ['Dokkingen', 'Drydockings']],
     ['afs', ['Afschrijvingen per schip (schip, bestaande en nieuwe dokkingen) en overige activa (investering, afschrijving)', 'Depreciation by vessel (vessel, existing and new drydockings) and other assets (investment, depreciation)'], ['Afschrijvingen', 'Depreciation']],
-    ['cash', ['Kasstroom per kwartaal (met dokkingen en overige activa)', 'Cash flow by quarter (with drydockings and other assets)'], ['Kasstroom', 'Cash flow']],
+    ['bal', ['Balans per maand: Balance Sheet met begin, stand eind maand, eind jaar en vergelijking', 'Balance sheet by month: Balance Sheet with opening balance, month-end balances, year end and comparison'], ['Balans per maand', 'Balance sheet by month']],
+    ['cf', ['Kasstroom per maand: cash flow statement per maand, jaar en vergelijking', 'Cash flow by month: cash flow statement by month, year and comparison'], ['Kasstroom per maand', 'Cash flow by month']],
     ['inv', ['Invoer (alle invoerregels in lang formaat)', 'Input (all input lines in long format)'], ['Invoer', 'Input']],
     ['cm', ['Toelichtingen', 'Explanations'], ['Toelichtingen', 'Explanations']],
     ['log', ['Logboek', 'Change log'], ['Logboek', 'Change log']]
@@ -945,6 +952,7 @@
   const xe = () => {
     if (!S.xe) S.xe = { ds: { pl: 1, vres: 1, ga: 1 }, vers: [...new Set([S.ver, A.otherVer()])], unit: 'usd', lay: 'cols' };
     S.xe.vers = B.VERS.map(v => v.id).filter(id => S.xe.vers.includes(id));
+    if (S.xe.ds.cash) { delete S.xe.ds.cash; S.xe.ds.bal = 1; S.xe.ds.cf = 1; } // de kasstroom per kwartaal (vóór 5.5) is balans + kasstroom per maand geworden
     return S.xe;
   };
   // W&V-regels (B.pl): [sleutel, naam (opslag), alleen totaal, naam van het template (blijft Engels)]
@@ -959,7 +967,6 @@
   const KPL = () => A.VROWS.filter(r => r.k && ['dagen', 'USD/dag', '%', 'fte'].includes(r.u));
   const VUN = { dagen: 'days', 'USD/dag': 'rate', USD: 'usd', '%': 'pct', fte: 'fte', aantal: 'count' };
   const GAL = ['sal', 'soc', 'othp', 'pers', 'huis', 'ict', 'adv', 'reis', 'ovk', 'tot'];
-  const KR = [['begin', 'Beginstand', 'Opening balance'], ['ebitda', 'EBITDA', 'EBITDA'], ['dock', 'Dokkingen', 'Drydockings'], ['oa', 'Investeringen overige activa', 'Investments in other assets'], ['nb', 'Nieuwbouw', 'Newbuilding'], ['loan', 'Opname lening', 'Loan drawdown'], ['sale', 'Verkoop schip', 'Vessel sale'], ['int', 'Rente (netto)', 'Interest (net)'], ['rep', 'Aflossing', 'Repayment'], ['tax', 'Belastingen', 'Taxes'], ['net', 'Netto kasstroom', 'Net cash flow'], ['end', 'Eindstand', 'Closing balance']];
   const ccDims = cc => [cc.ent, (B.entOf(cc.ent) || { naam: '' }).naam, cc.code, cc.naam];
   const kindOf = (ver, m) => (m <= B.amOf(ver) ? 'Actual' : tr(B.KINDN[B.kind(ver)] || ''));
   const yearOf = ver => (B.ver(ver) || {}).jaar || 2027;
@@ -1000,11 +1007,6 @@
         ['cap', 'dep'].forEach(k => out.push({ ver, d: [B.vn(ver), L('Overige activa', 'Other assets'), B.entName(x.ent), x.id, tr(x.naam), k, rowL(A.OAROWS, k)], u: 'usd', v: c[k].slice(), fy: c.fy[k] }));
       });
     });
-    if (id === 'cash') vers.forEach(ver => {
-      const rows = B.cash(ver);
-      if (!rows) return;
-      KR.forEach(([k, nl, en]) => out.push({ ver, q: 1, d: [B.vn(ver), k, L(nl, en)], u: 'usd', v: rows.map(r => +r[k] || 0), fy: k === 'begin' ? rows[0].begin : k === 'end' ? rows[3].end : rows.reduce((s, r) => s + (+r[k] || 0), 0) }));
-    });
     return out;
   }
   const CCDIMS = [['Entiteit', 'Entity', 9], ['Naam entiteit', 'Entity name', 22], ['Kostenplaats', 'Cost centre', 12], ['Naam kostenplaats', 'Cost centre name', 20]];
@@ -1014,8 +1016,7 @@
     kpi: [['Versie', 'Version', 16], ['Business', 'Business', 20], ['Schip-id', 'Vessel ID', 10], ['Schip', 'Vessel', 16], ['Code', 'Code', 10], ['KPI', 'KPI', 40]],
     ga: [['Versie', 'Version', 16], ...CCDIMS, ['Code', 'Code', 9], ['Regel', 'Line', 26]],
     fte: [['Versie', 'Version', 16], ...CCDIMS, ['Code', 'Code', 9], ['Soort', 'Type', 18]],
-    afs: [['Versie', 'Version', 16], ['Groep', 'Group', 14], ['Business of entiteit', 'Business or entity', 24], ['Id', 'ID', 10], ['Schip of activum', 'Vessel or asset', 24], ['Code', 'Code', 9], ['Regel', 'Line', 30]],
-    cash: [['Versie', 'Version', 16], ['Code', 'Code', 9], ['Regel', 'Line', 26]]
+    afs: [['Versie', 'Version', 16], ['Groep', 'Group', 14], ['Business of entiteit', 'Business or entity', 24], ['Id', 'ID', 10], ['Schip of activum', 'Vessel or asset', 24], ['Code', 'Code', 9], ['Regel', 'Line', 30]]
   };
   function fmtOf(u, unit) { return u === 'usd' ? (unit === 'm' ? '#,##0.00' : unit === 'k' ? '#,##0.0' : '#,##0') : u === 'pct' || u === 'fte' ? '0.0' : '#,##0'; }
   const uLab = (u, unit) => (u === 'usd' ? L(UNITSEL[unit][1], UNITSEL[unit][2]) : u === 'rate' ? tr('USD/dag') : u === 'days' ? tr('dagen') : u === 'pct' ? '%' : u === 'count' ? tr('aantal') : 'FTE');
@@ -1023,20 +1024,20 @@
   function dataset(id, o) {
     const vers = o.vers, div = UNITSEL[o.unit][0], sc = (x, u) => (x == null ? null : u === 'usd' ? x / div : x);
     const nm = L(...DS.find(d => d[0] === id)[2]);
+    if (id === 'bal' || id === 'cf') return balSet(id, o, nm, x => sc(x, 'usd'));
     if (DIMS[id]) {
-      const ss = series(id, vers), dims = DIMS[id].map(([nl, en, w]) => ({ h: L(nl, en), w, t: 'txt' })), q = id === 'cash';
+      const ss = series(id, vers), dims = DIMS[id].map(([nl, en, w]) => ({ h: L(nl, en), w, t: 'txt' }));
       const rf = s => (s.u === 'usd' ? fmtOf(s.u, o.unit) : s.f || fmtOf(s.u, o.unit));
       if (o.lay === 'cols') {
-        const per = q ? ['Q1', 'Q2', 'Q3', 'Q4'] : M12.map(m => MND[m]);
-        const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, ...per.map(h => ({ h, w: 12, t: 'v' })), { h: L('Totaal jaar', 'Full year'), w: 14, t: 'v' }];
+        const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, ...M12.map(m => ({ h: MND[m], w: 12, t: 'v' })), { h: L('Totaal jaar', 'Full year'), w: 14, t: 'v' }];
         const rows = ss.map(s => { const r = [...s.d, uLab(s.u, o.unit), ...s.v.map(x => sc(x, s.u)), sc(s.fy, s.u)]; r.f = rf(s); return r; });
         return { id, name: nm, cols, rows };
       }
-      const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, { h: L('Jaar', 'Year'), w: 7, t: 'int' }, { h: q ? L('Kwartaal', 'Quarter') : L('Maand', 'Month'), w: 8, t: 'int' }, { h: L('Periode', 'Period'), w: 10, t: 'date' }, { h: L('Soort', 'Type'), w: 10, t: 'txt' }, { h: L('Waarde', 'Value'), w: 14, t: 'v' }];
+      const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, { h: L('Jaar', 'Year'), w: 7, t: 'int' }, { h: L('Maand', 'Month'), w: 8, t: 'int' }, { h: L('Periode', 'Period'), w: 10, t: 'date' }, { h: L('Soort', 'Type'), w: 10, t: 'txt' }, { h: L('Waarde', 'Value'), w: 14, t: 'v' }];
       const rows = [];
       ss.forEach(s => s.v.forEach((x, i) => {
         if (s.na && s.na[i]) return;
-        const y = yearOf(s.ver), m0 = q ? i * 3 : i, r = [...s.d, uLab(s.u, o.unit), y, i + 1, new Date(Date.UTC(y, m0, 1)), kindOf(s.ver, q ? i * 3 + 2 : i), sc(x, s.u)];
+        const y = yearOf(s.ver), r = [...s.d, uLab(s.u, o.unit), y, i + 1, new Date(Date.UTC(y, i, 1)), kindOf(s.ver, i), sc(x, s.u)];
         r.f = rf(s); rows.push(r);
       }));
       return { id, name: nm, cols, rows };
@@ -1081,6 +1082,44 @@
     }
     return { id, name: nm, cols: [], rows: [] };
   }
+  // Balans en kasstroom per maand (5.5): de regels van het Balance Sheet en het cash flow statement, met hun Engelse namen; zonder kopjes.
+  // Maanden als kolommen: begin (alleen balans), jan–dec, jaar (balans: stand 31-12; kasstroom: som, met de beginstand van januari en
+  // de eindstand van december), dan de vergelijkingsversie (B.refOf) met haar jaarwaarde en Δ. Rij.act = kolommen van de actualmaanden.
+  // Maanden als rijen: begin als rij van december vorig jaar (soort Beginbalans), en per rij de waarde van de vergelijking in dezelfde maand.
+  function balSet(id, o, nm, sc) {
+    const bs = id === 'bal', lines = (bs ? B.BSL : B.CFL).filter(r => r.t !== 'g'), un = uLab('usd', o.unit), f = fmtOf('usd', o.unit);
+    const dims = [['Versie', 'Version', 16], ['Code', 'Code', 10], ['Regel', 'Line', 40]].map(([nl, en, w]) => ({ h: L(nl, en), w, t: 'txt' }));
+    const agg = (b, k) => (k === 'opening' ? b.cf[0].opening : k === 'closing' ? b.cf[11].closing : B.sum(b.cf.map(c => c[k])));
+    const sets = o.vers.map(ver => {
+      const b = B.bal(ver), close = b ? b.bs[11] : B.balClose(ver), c = B.refOf(ver), bc = c !== ver && B.hasBal(c) ? B.bal(c) : null, cc = c !== ver ? B.balClose(c) : null;
+      return { ver, b, close, c, bc, cc };
+    }).filter(x => (bs ? x.close : x.b));
+    const sub = d => (d.a == null || d.b == null ? null : d.a - d.b);
+    if (o.lay === 'cols') {
+      const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, ...(bs ? [{ h: L('Begin (31-12 vorig jaar)', 'Opening (31-12 previous year)'), w: 14, t: 'v' }] : []), ...M12.map(m => ({ h: MND[m], w: 12, t: 'v' })),
+        { h: bs ? L('Eind jaar', 'Year end') : L('Totaal jaar', 'Full year'), w: 14, t: 'v' }, { h: L('Vergeleken met', 'Compared with'), w: 16, t: 'txt' }, { h: L('Vergelijking jaar', 'Comparison year'), w: 14, t: 'v' }, { h: L('Δ jaar', 'Δ year'), w: 14, t: 'v' }];
+      const m0 = dims.length + 1 + (bs ? 1 : 0), rows = [];
+      sets.forEach(({ ver, b, close, c, bc, cc }) => lines.forEach(r => {
+        const yv = bs ? close[r.k] : agg(b, r.k), cv = bs ? (cc ? cc[r.k] : null) : bc ? agg(bc, r.k) : null;
+        const row = [B.vn(ver), r.k, r.l, un, ...(bs ? [b ? sc(b.open[r.k]) : null] : []), ...M12.map(m => (b ? sc(bs ? b.bs[m][r.k] : b.cf[m][r.k]) : null)), sc(yv), cv == null ? '' : B.vn(c), sc(cv), sc(sub({ a: yv, b: cv }))];
+        row.f = f; row.act = b ? M12.filter(m => m <= b.am).map(m => m0 + m) : [];
+        rows.push(row);
+      }));
+      return { id, name: nm, cols, rows };
+    }
+    const cols = [...dims, { h: L('Eenheid', 'Unit'), w: 10, t: 'txt' }, { h: L('Jaar', 'Year'), w: 7, t: 'int' }, { h: L('Maand', 'Month'), w: 8, t: 'int' }, { h: L('Periode', 'Period'), w: 10, t: 'date' }, { h: L('Soort', 'Type'), w: 14, t: 'txt' },
+      { h: L('Waarde', 'Value'), w: 14, t: 'v' }, { h: L('Vergeleken met', 'Compared with'), w: 16, t: 'txt' }, { h: L('Waarde vergelijking', 'Comparison value'), w: 14, t: 'v' }, { h: 'Δ', w: 14, t: 'v' }];
+    const rows = [];
+    sets.forEach(({ ver, b, close, c, bc, cc }) => {
+      const y = yearOf(ver), put = (r, yy, m, soort, a, cv) => { const row = [B.vn(ver), r.k, r.l, un, yy, m + 1, new Date(Date.UTC(yy, m, 1)), soort, sc(a), cv == null ? '' : B.vn(c), sc(cv), sc(sub({ a, b: cv }))]; row.f = f; rows.push(row); };
+      lines.forEach(r => {
+        if (!b) { put(r, y, 11, kindOf(ver, 11), close[r.k], cc ? cc[r.k] : null); return; } // alleen de eindbalans (Actual 2026)
+        if (bs) put(r, y - 1, 11, L('Beginbalans', 'Opening balance'), b.open[r.k], bc ? bc.open[r.k] : null);
+        M12.forEach(m => put(r, y, m, kindOf(ver, m), bs ? b.bs[m][r.k] : b.cf[m][r.k], bc ? (bs ? bc.bs[m][r.k] : bc.cf[m][r.k]) : bs && m === 11 && cc ? cc[r.k] : null));
+      });
+    });
+    return { id, name: nm, cols, rows };
+  }
   const selDs = o => DS.filter(d => o.ds[d[0]]).map(d => d[0]);
   function plan(o) { return selDs(o).map(id => dataset(id, o)); }
   const expFile = o => fileSafe(`Budgettool export ${o.vers.map(v => B.vn(v)).join(', ')}`) + '.xlsx';
@@ -1092,11 +1131,14 @@
     [L('Regel, KPI (schepen)', 'Line, KPI (vessels)'), L('Regelnamen van het vessel-template blijven in beide talen Engels, zoals op het scherm Schepen. Trading result = Net revenue total − Total operating expenses; afschrijvingen tellen daar niet in mee.', 'Line names of the vessel template stay in English in both languages, as on the Vessels screen. Trading result = Net revenue total − Total operating expenses; depreciation does not count in it.')],
     [L('Soort dokking, Bron', 'Drydock type, Source'), L('Dokkingen: special survey, intermediate survey, major maintenance of modification, en de versie waarin de dokregel ontstond (uit het budget of nieuw in deze versie).', 'Drydockings: special survey, intermediate survey, major maintenance or modification, and the version in which the drydock line was created (from the budget or new in this version).')],
     [L('Eenheid', 'Unit'), L('Eenheid van de waarden in die rij. De gekozen eenheid geldt alleen voor bedragen; tarieven per dag, dagen, % en FTE blijven in hun eigen eenheid.', 'Unit of the values in that row. The chosen unit only applies to amounts; rates per day, days, % and FTE keep their own unit.')],
-    [L('jan … dec, Q1 … Q4', 'Jan … Dec, Q1 … Q4'), L('Waarde per maand of kwartaal (maanden als kolommen). Leeg = schip niet in de vloot, of een verhouding waarvan de deler 0 is.', 'Value per month or quarter (months as columns). Empty = vessel not in the fleet, or a ratio whose divisor is 0.')],
-    [L('Totaal jaar', 'Full year'), L('Som over het jaar; tarieven en verhoudingen (zoals Hire per day, TCE en Utilization) opnieuw berekend uit de jaartotalen, FTE als gemiddelde, zoals in de tool.', 'Sum for the year; rates and ratios (such as Hire per day, TCE and Utilization) recalculated from the full-year totals, FTE as an average, as in the tool.')],
-    [L('Jaar, Maand, Kwartaal, Periode', 'Year, Month, Quarter, Period'), L('Maanden als rijen (lang formaat): één rij per maand, met de eerste dag als datum. Geschikt voor draaitabellen en Power BI.', 'Months as rows (long format): one row per month, with the first day as a date. Suitable for pivot tables and Power BI.')],
+    [L('Regel (balans en kasstroom)', 'Line (balance sheet and cash flow)'), L('De regels van het Balance Sheet en het cash flow statement met hun Engelse namen, zoals op het scherm Balans & kasstroom; kopjes zoals Fixed assets staan er niet als aparte rij in. De regel check is TOTAL ASSETS − TOTAL LIABILITIES en hoort 0 te zijn.', 'The lines of the Balance Sheet and the cash flow statement with their English names, as on the Balance sheet & cash flow screen; headings such as Fixed assets are not separate rows. The check line is TOTAL ASSETS − TOTAL LIABILITIES and should be 0.')],
+    [L('Begin (31-12 vorig jaar)', 'Opening (31-12 previous year)'), L('Balans per maand: de beginbalans, de stand op 31 december van het vorige jaar.', 'Balance sheet by month: the opening balance, the balance at 31 December of the previous year.')],
+    [L('jan … dec', 'Jan … Dec'), L('Waarde per maand (maanden als kolommen); op Balans per maand de stand eind maand. Leeg = schip niet in de vloot, of een verhouding waarvan de deler 0 is. Op Balans per maand en Kasstroom per maand zijn de actualmaanden grijs.', 'Value per month (months as columns); on Balance sheet by month the balance at month end. Empty = vessel not in the fleet, or a ratio whose divisor is 0. On Balance sheet by month and Cash flow by month the actual months are grey.')],
+    [L('Totaal jaar, Eind jaar', 'Full year, Year end'), L('Som over het jaar; tarieven en verhoudingen (zoals Hire per day, TCE en Utilization) opnieuw berekend uit de jaartotalen, FTE als gemiddelde, zoals in de tool. Kasstroom: de beginstand kas is die van januari en de eindstand die van december. Balans: Eind jaar is de stand op 31 december.', 'Sum for the year; rates and ratios (such as Hire per day, TCE and Utilization) recalculated from the full-year totals, FTE as an average, as in the tool. Cash flow: the cash opening balance is January’s and the closing balance December’s. Balance sheet: Year end is the balance at 31 December.')],
+    [L('Vergeleken met, Vergelijking jaar, Δ jaar', 'Compared with, Comparison year, Δ year'), L('Balans en kasstroom: de vergelijkingsversie van die versie (bij een forecast het budget, bij een budget de actuals van het jaar ervoor), haar jaarwaarde en het verschil. Leeg als de vergelijkingsversie die regel niet heeft: Actual 2026 heeft alleen een eindbalans. In lang formaat: de waarde van de vergelijking in dezelfde maand.', 'Balance sheet and cash flow: the comparison version of that version (for a forecast the budget, for a budget the actuals of the year before), its full-year value and the difference. Empty if the comparison version does not have that line: Actual 2026 only has a closing balance. In long format: the value of the comparison in the same month.')],
+    [L('Jaar, Maand, Periode', 'Year, Month, Period'), L('Maanden als rijen (lang formaat): één rij per maand, met de eerste dag als datum. Geschikt voor draaitabellen en Power BI. Bij Balans per maand is de beginbalans de rij van december van het vorige jaar, met soort Beginbalans.', 'Months as rows (long format): one row per month, with the first day as a date. Suitable for pivot tables and Power BI. On Balance sheet by month the opening balance is the row for December of the previous year, with type Opening balance.')],
     [L('Soort', 'Type'), L('Actual (vergrendeld, uit de administratie) of forecast/budget (ingevuld).', 'Actual (locked, from the accounting system) or forecast/budget (entered).')],
-    [L('Teken', 'Sign'), L('W&V en Kasstroom: opbrengsten en ontvangsten positief, kosten, investeringen en uitgaven negatief. Trading result per schip, G&A, Dokkingen en Afschrijvingen: kosten positief, zoals op de invoerschermen.', 'P&L and Cash flow: revenue and receipts positive, costs, investments and payments negative. Trading result by vessel, G&A, Drydockings and Depreciation: costs positive, as on the input screens.')]
+    [L('Teken', 'Sign'), L('W&V en Kasstroom per maand: opbrengsten en ontvangsten positief, kosten, investeringen en uitgaven negatief. Balans per maand: activa en passiva positief, zoals het Balance Sheet. Trading result per schip, G&A, Dokkingen en Afschrijvingen: kosten positief, zoals op de invoerschermen.', 'P&L and Cash flow by month: revenue and receipts positive, costs, investments and payments negative. Balance sheet by month: assets and liabilities positive, as on the Balance Sheet. Trading result by vessel, G&A, Drydockings and Depreciation: costs positive, as on the input screens.')]
   ];
   async function buildExport(XLS, o, specs) {
     const wb = new XLS.Workbook(), used = new Set(), t = A.nowStr(), u = A.U();
@@ -1136,6 +1178,7 @@
           else if (c.t === 'int') row.getCell(i + 1).numFmt = '0';
           else if (c.t === 'date') row.getCell(i + 1).numFmt = 'yyyy-mm';
         });
+        (rw.act || []).forEach(i => (row.getCell(i + 1).fill = FILL(CLR.act))); // actualmaanden grijs, zoals in de sjablonen per onderdeel
       });
       if (s.cols.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, s.rows.length + 1), column: s.cols.length } };
       ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' };
@@ -1180,6 +1223,7 @@
     return H`<section class="card"><h2>${L('Excel per onderdeel: downloaden en uploaden', 'Excel per unit: download and upload')}${A.info('xl.rt')}</h2>
       <p class="sub">${L('Op elk invoerscherm staan ‘Excel downloaden’ en ‘Excel uploaden’ naast de indienknop. De tool blijft leidend: bij het uploaden zie je eerst wat er verandert.', 'Every input screen has ‘Download Excel’ and ‘Upload Excel’ next to the submit button. The tool stays leading: when you upload, you first see what changes.')}</p>
       <p class="xllinks">${[['schepen', L('Schepen', 'Vessels')], ['ga', L('G&A per entiteit', 'G&A by entity')], ['dokken', L('Dokkingen', 'Drydockings')], ['afs', L('Afschrijvingen & activa', 'Depreciation & assets')], ['overig', L('Overige posten', 'Other items')]].map(([r, l], i) => H`${i ? ' · ' : ''}<a href="#${r}">${l}</a>`)}</p>
+      <p class="note">${noTpl()} ${L('Vul de kaarten in op het scherm Balans & kasstroom; voor analyse in Excel gebruik je de export Balans per maand en Kasstroom per maand.', 'Fill in the cards on the Balance sheet & cash flow screen; for analysis in Excel use the export Balance sheet by month and Cash flow by month.')}</p>
       <h3 class="xlh3">${L('Laatste uploads', 'Latest uploads')}${A.info('xl.hist')}</h3>
       ${h.length ? H`<div class="scroll"><table class="wrap xlhist"><thead><tr><th class="tl">${L('Wanneer', 'When')}</th><th class="tl">${L('Wie', 'Who')}</th><th class="tl">${L('Onderdeel', 'Unit')}</th><th class="tl">${L('Bestand', 'File')}</th><th>${L('Wijzigingen', 'Changes')}</th><th>${L('Conflicten', 'Conflicts')}</th><th>${L('Genegeerd', 'Ignored')}</th><th>${L('Afgewezen', 'Rejected')}</th><th>${L('Grootboek', 'Ledger')}</th></tr></thead><tbody>
         ${h.map(x => H`<tr><td class="tl">${td(x.t)}</td><td class="tl">${x.wie}</td><td class="tl">${A.unit(x.unit) ? uName(x.unit) : x.unit}<br><span class="note">${B.vn(x.ver)}</span></td><td class="tl xlfn">${x.file}${x.gaps ? H`<br><span class="note xlbad">${L(`dagen tellen niet op bij ${nWord(x.gaps, 'schip', 'schepen')}`, `days do not add up for ${nWord(x.gaps, 'vessel', 'vessels')}`)}</span>` : ''}</td><td>${F.n(x.n)}</td><td>${x.conf ? L(`${x.conf} (${x.confExcel} uit Excel)`, `${x.conf} (${x.confExcel} from Excel)`) : '0'}</td><td>${F.n(x.ign)}</td><td>${F.n(x.rej)}</td><td>${(x.rec || []).length ? H`<a href="#checks" data-tip="${(x.rec || []).slice(0, 8).map(r => `${tr(r.obj)} · ${r.lit ? r.regel : tr(r.regel)} · ${MND[r.m]}: ${F.dn(r.usd)} USD`).join('\n')}">${F.n(x.rec.length)}</a>` : '0'}</td></tr>`)}</tbody></table></div>`
@@ -1208,7 +1252,7 @@
             <section class="card"><h2>${L('Tabbladen in het bestand', 'Sheets in the file')}${A.info('xl.prev')}</h2><p class="sub xlfn">${none ? L('Kies minstens één dataset en één versie.', 'Choose at least one dataset and one version.') : expFile(o)}</p>
               <ol class="xlprev"><li><span><b>Info</b><span class="note">${L('wat, wanneer, wie, keuzes en uitleg per kolom', 'what, when, who, choices and an explanation per column')}</span></span><span class="num"></span></li>
                 ${specs.map(s => H`<li><span><b>${s.sheet}</b><span class="note">${L(...DS.find(d => d[0] === s.id)[1])}${LONG[s.id] ? L(' · altijd één rij per gegeven', ' · always one row per item') : ''}</span></span><span class="num">${L(nWord(s.rows.length, 'rij', 'rijen'), nWord(s.rows.length, 'row', 'rows'))}</span></li>`)}</ol>
-              ${specs.some(s => s.id === 'cash') && o.vers.some(v => !B.cash(v)) ? H`<p class="note">${L(`Kasstroom: geen kasgegevens voor ${o.vers.filter(v => !B.cash(v)).map(v => B.vn(v)).join(', ')}.`, `Cash flow: no cash data for ${o.vers.filter(v => !B.cash(v)).map(v => B.vn(v)).join(', ')}.`)}</p>` : ''}
+              ${specs.some(s => s.id === 'bal' || s.id === 'cf') && o.vers.some(v => !B.hasBal(v)) ? H`<p class="note">${L(`${o.vers.filter(v => !B.hasBal(v)).map(v => B.vn(v)).join(', ')}: alleen de eindbalans, geen balans en kasstroom per maand.`, `${o.vers.filter(v => !B.hasBal(v)).map(v => B.vn(v)).join(', ')}: closing balance only, no monthly balance sheet and cash flow.`)}</p>` : ''}
               <div class="xlgo"><button type="button" class="btn pri" id="xlexp" data-act="xlexp" ${none ? raw('disabled') : ''}>${A.ico('download')}${L('Excel downloaden', 'Download Excel')}</button><span class="note">${L(`${F.n(tot)} rijen in ${specs.length + 1} tabbladen`, `${F.n(tot)} rows in ${specs.length + 1} sheets`)}</span></div></section>
             ${histCard()}
           </div>
@@ -1222,7 +1266,7 @@
     A.help.add({
       'xl.rt': { t: ['Excel downloaden en uploaden', 'Downloading and uploading Excel'], what: ['Per onderdeel download je de invoer als Excel-bestand, vult het offline in en uploadt het weer op hetzelfde invoerscherm. Een business krijgt vooraan een overzicht (per schip Net revenue total, Total operating expenses, Trading result, TCE en de dagencontrole) en daarna een tabblad per schip met alle regels van het vessel-template in schermvolgorde; ook met dertig schepen blijft het één bestand. Een entiteit krijgt een tabblad per kostenplaats, Dokkingen per dokregel de dagen en kosten per maand, Afschrijvingen & activa de tabbladen Schepen en Overige activa. De tool blijft leidend: hij leest alleen de invoer en rekent zelf opnieuw.', 'For each unit you download the input as an Excel file, fill it in offline and upload it again on the same input screen. A business gets an overview first (Net revenue total, Total operating expenses, Trading result, TCE and the days check for each vessel) and then a sheet per vessel with all lines of the vessel template in screen order; even with thirty vessels it stays one file. An entity gets a sheet per cost centre, Drydockings the days and costs per month for each drydock line, Depreciation & assets the sheets Vessels and Other assets. The tool stays leading: it only reads the input and recalculates itself.'], how: ['Berekende regels zijn echte Excel-formules volgens de rekenregels van de tool (sommen, Hire per day × Employed days, C&O fee 2,5% van Gross revenue, verhoudingen opnieuw uit de totalen in de jaarkolom). Charter hire, commissie en C&O fee zijn een formule of een vast bedrag (oranje): typ je een bedrag dat meer dan 0,5 USD van de berekening afwijkt, dan wordt het bij het uploaden een vast bedrag; een formule of een lege cel wist een vast bedrag. De regel Days check (OPEX days − Calendar days) kleurt rood als de dagen niet optellen, en het uploadresultaat meldt het ook. Een verborgen tabblad onthoudt de stand van elke invoercel bij het downloaden. Bij het uploaden vergelijkt de tool per cel die stand, je Excel en de tool nu: wat alleen in Excel veranderd is, wordt een wijziging; is dezelfde cel intussen ook in de tool gewijzigd, dan is het een conflict en kies je zelf (standaard de tool). Actualmaanden en maanden buiten de vloot worden nooit overschreven; de actuals in je bestand worden wel vergeleken met het grootboek (Power BI). Regels uit andere schermen (dokdagen, dokkosten, afschrijvingen, vloot) en kolommen als schip, soort dokking en bron zijn alleen informatie. Toepassen is één stap die je in één keer ongedaan maakt, en elke cel komt in het logboek.', 'Calculated lines are real Excel formulas following the calculation rules of the tool (sums, Hire per day × Employed days, C&O fee 2.5% of Gross revenue, ratios recalculated from the totals in the year column). Charter hire, commissions and the C&O fee are a formula or a fixed amount (orange): if you type an amount that differs from the calculation by more than USD 0.50, it becomes a fixed amount on upload; a formula or an empty cell clears a fixed amount. The Days check line (OPEX days − Calendar days) turns red if the days do not add up, and the upload result reports it too. A hidden sheet remembers the state of every input cell at download. On upload the tool compares that state, your Excel and the tool now for each cell: what changed only in Excel becomes a change; if the same cell has also been changed in the tool since, it is a conflict and you choose (the tool by default). Actual months and months outside the fleet are never overwritten; the actuals in your file are compared with the ledger (Power BI). Lines from other screens (drydock days, drydock costs, depreciation, fleet) and columns such as vessel, type of drydocking and source are for information only. Applying is one step that you undo at once, and every cell goes into the change log.'], good: ['Geen conflicten, geen afgewezen cellen, geen regels die niet in de tool staan, overal een Days check van 0 en geen verschillen met het grootboek boven de drempel.', 'No conflicts, no rejected cells, no lines that are not in the tool, a days check of 0 everywhere and no differences with the ledger above the threshold.'] },
       'xl.export': { t: ['Excel-export', 'Excel export'], what: ['Eén Excel-bestand met de gekozen datasets en versies, met eerst een Info-tabblad (wat, wanneer, wie, keuzes, kolommen).', 'One Excel file with the chosen datasets and versions, starting with an Info sheet (what, when, who, choices, columns).'], how: ['De cijfers komen rechtstreeks uit de rekenkern van de tool, in de taal die je gekozen hebt; regelnamen van het vessel-template blijven Engels. Elk tabblad heeft een vaste, vetgedrukte kopregel, een filter en getalnotaties per eenheid.', 'The figures come straight from the calculation engine of the tool, in the language you chose; line names of the vessel template stay in English. Every sheet has a frozen bold header row, a filter and number formats per unit.'], good: ['Het aantal rijen in Excel is gelijk aan het voorbeeld op dit scherm.', 'The number of rows in Excel equals the preview on this screen.'] },
-      'xl.ds': { t: ['Datasets', 'Datasets'], what: ['Welke cijfers in het bestand komen: W&V, Trading result en KPI’s per schip, G&A en FTE per entiteit en kostenplaats, dokkingen per dokregel, afschrijvingen per schip en overige activa, kasstroom, alle invoer, toelichtingen en het logboek.', 'Which figures go into the file: P&L, trading result and KPIs by vessel, G&A and FTE by entity and cost centre, drydockings by drydock line, depreciation by vessel and other assets, cash flow, all input, explanations and the change log.'], how: ['Trading result per schip bevat alle bedragregels van het template (van Charter hire en Gross revenue via Voyage related expenses, Net revenue total en Total operating expenses tot Trading result en de variant zonder interne fees); de KPI’s zijn de dagen, Hire per day, TCE, Operating expenses per day, de percentages en FTE. W&V en kasstroom volgen het W&V-teken (kosten en investeringen negatief); Trading result, G&A, dokkingen en afschrijvingen tonen kosten positief, zoals op de invoerschermen. De W&V-regel Afschrijvingen is het totaal van Afschrijvingen & activa. Dokkingen en invoer zijn altijd lang formaat; invoer in de eenheid van de invoerregel.', 'Trading result by vessel contains all amount lines of the template (from Charter hire and Gross revenue via Voyage related expenses, Net revenue total and Total operating expenses to Trading result and the version without internal fees); the KPIs are the days, Hire per day, TCE, Operating expenses per day, the percentages and FTE. P&L and cash flow follow the P&L sign (costs and investments negative); trading result, G&A, drydockings and depreciation show costs as positive, as on the input screens. The P&L line Depreciation is the total of Depreciation & assets. Drydockings and input are always long format; input in the unit of the input line.'], good: ['Alleen wat je nodig hebt: een kleiner bestand is sneller te controleren.', 'Only what you need: a smaller file is quicker to check.'] },
+      'xl.ds': { t: ['Datasets', 'Datasets'], what: ['Welke cijfers in het bestand komen: W&V, Trading result en KPI’s per schip, G&A en FTE per entiteit en kostenplaats, dokkingen per dokregel, afschrijvingen per schip en overige activa, balans en kasstroom per maand, alle invoer, toelichtingen en het logboek.', 'Which figures go into the file: P&L, trading result and KPIs by vessel, G&A and FTE by entity and cost centre, drydockings by drydock line, depreciation by vessel and other assets, balance sheet and cash flow by month, all input, explanations and the change log.'], how: ['Trading result per schip bevat alle bedragregels van het template (van Charter hire en Gross revenue via Voyage related expenses, Net revenue total en Total operating expenses tot Trading result en de variant zonder interne fees); de KPI’s zijn de dagen, Hire per day, TCE, Operating expenses per day, de percentages en FTE. W&V en kasstroom volgen het W&V-teken (kosten en investeringen negatief), de balans toont activa en passiva positief met de actualmaanden grijs; Trading result, G&A, dokkingen en afschrijvingen tonen kosten positief, zoals op de invoerschermen. De W&V-regel Afschrijvingen is het totaal van Afschrijvingen & activa. Dokkingen en invoer zijn altijd lang formaat; invoer in de eenheid van de invoerregel.', 'Trading result by vessel contains all amount lines of the template (from Charter hire and Gross revenue via Voyage related expenses, Net revenue total and Total operating expenses to Trading result and the version without internal fees); the KPIs are the days, Hire per day, TCE, Operating expenses per day, the percentages and FTE. P&L and cash flow follow the P&L sign (costs and investments negative), the balance sheet shows assets and liabilities positive with the actual months in grey; trading result, G&A, drydockings and depreciation show costs as positive, as on the input screens. The P&L line Depreciation is the total of Depreciation & assets. Drydockings and input are always long format; input in the unit of the input line.'], good: ['Alleen wat je nodig hebt: een kleiner bestand is sneller te controleren.', 'Only what you need: a smaller file is quicker to check.'] },
       'xl.lay': { t: ['Eenheid, maanden en valuta', 'Unit, months and currency'], what: ['Eenheid voor bedragen (USD, k USD of mln USD), de indeling van de maanden en de valuta.', 'Unit for amounts (USD, k USD or USD m), the layout of the months and the currency.'], how: ['Maanden als kolommen: één rij per regel met jan … dec en het jaar. Maanden als rijen: één rij per regel per maand, met jaar, maand, periode (datum) en soort, klaar voor een draaitabel of Power BI. Tarieven per dag (zoals Hire per day en TCE), dagen, % en FTE blijven in hun eigen eenheid. EUR volgt later.', 'Months as columns: one row per line with Jan … Dec and the year. Months as rows: one row per line per month, with year, month, period (date) and type, ready for a pivot table or Power BI. Rates per day (such as Hire per day and TCE), days, % and FTE keep their own unit. EUR comes later.'], good: ['Lang formaat voor verdere analyse, kolommen om te lezen of te printen.', 'Long format for further analysis, columns to read or print.'] },
       'xl.prev': { t: ['Tabbladen in het bestand', 'Sheets in the file'], what: ['Voorbeeld van de tabbladen met het aantal rijen per tabblad.', 'Preview of the sheets with the number of rows per sheet.'], how: ['Het aantal rijen volgt je keuzes: versies × regels (× maanden bij lang formaat). Schepen die in een versie niet in de vloot zijn, tellen niet mee; bij Dokkingen telt alleen een maand met dagen of kosten.', 'The number of rows follows your choices: versions × lines (× months in long format). Vessels that are not in the fleet in a version are left out; for Drydockings only a month with days or costs counts.'], good: ['Geen lege tabbladen: kies alleen datasets met gegevens voor de gekozen versies.', 'No empty sheets: only choose datasets with data for the chosen versions.'] },
       'xl.hist': { t: ['Laatste Excel-uploads', 'Latest Excel uploads'], what: ['De laatste twintig uploads in deze browser: wie, welk onderdeel en bestand, hoeveel wijzigingen, conflicten, genegeerde en afgewezen cellen, verschillen met het grootboek, en of de dagen daarna nog ergens niet optellen.', 'The last twenty uploads in this browser: who, which unit and file, how many changes, conflicts, ignored and rejected cells, differences with the ledger, and whether the days still do not add up somewhere afterwards.'], how: ['Elke upload is ook een momentopname (Status & verschillen), met de vaste bedragen, en staat cel voor cel in het logboek; een vast bedrag met de notitie ‘Vast bedrag ingevuld’ of ‘Vast bedrag gewist’. Genegeerd telt ook regels die niet in de tool staan.', 'Every upload is also a snapshot (Status & differences), including the fixed amounts, and is in the change log cell by cell; a fixed amount with the note ‘Fixed amount entered’ or ‘Fixed amount cleared’. Ignored also counts lines that are not in the tool.'], good: ['Weinig genegeerde of afgewezen cellen: het sjabloon wordt goed gebruikt.', 'Few ignored or rejected cells: the template is used well.'] },
