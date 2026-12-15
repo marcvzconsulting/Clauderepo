@@ -195,7 +195,39 @@ SECTIONS.kopieer = async t => {
   const line = s.split('\n').find(x => x.startsWith('EBITDA\t')) || '';
   ok(/^W&V groep/.test(s) && s.split('\n').length === 15 && line.split('\t').includes(want) && !/\t\t\t/.test(line), 'TSV met 3 kopregels en 12 regels, EBITDA met ' + want + ' · ' + line.slice(0, 120));
 };
-const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
+// slepen: tegels naar de kop- en regelzone, invoegpositie, verkeerde zone geweigerd, herschikken van regels en kolommen
+SECTIONS.slepen = async t => {
+  const { ev, ok, p } = t;
+  const drag = async (from, to, pos) => { await p.dragAndDrop(from, to, pos ? { targetPosition: pos } : {}); await p.waitForTimeout(200); };
+  const top = { x: 20, y: 2 };
+  await t.go('tabellen'); await t.click('#view [data-act="tbNew"]'); await t.confirm();
+  await drag('#view .tb-tile[data-kind="col"] >> nth=0', '#view .tb-hz');
+  await drag('#view .tb-tile[data-kind="row"][data-k="ebitda"] >> nth=0', '#view .tb-rz');
+  await drag('#view .tb-tile[data-kind="row"][data-k="nr"] >> nth=0', '#view tr[data-ri="0"]', top);
+  let d = await cur(t);
+  ok(d.kolommen.length === 1 && d.regels.map(r => r.k).join() === 'nr,ebitda', 'kolom en regels gesleept, invoegpositie gerespecteerd · ' + d.kolommen.length + ' · ' + d.regels.map(r => r.k));
+  await drag('#view .tb-tile[data-kind="row"][data-k="tr"] >> nth=0', '#view .tb-hz');
+  d = await cur(t);
+  ok(d.kolommen.length === 1 && d.regels.length === 2, 'regeltegel in de kopzone: geweigerd');
+  await drag('#view .tb-tile[data-kind="col"] >> nth=1', '#view .tb-rz');
+  ok((await cur(t)).kolommen.length === 1, 'kolomtegel in de regelzone: geweigerd');
+  await drag('#view tr[data-ri="1"]', '#view tr[data-ri="0"]', top);
+  ok((await cur(t)).regels.map(r => r.k).join() === 'ebitda,nr', 'regels herschikt door te slepen · ' + (await cur(t)).regels.map(r => r.k));
+  await drag('#view tr[data-ri="0"]', '#view tr[data-ri="1"]', { x: 20, y: 14 });
+  ok((await cur(t)).regels.map(r => r.k).join() === 'nr,ebitda', 'regel naar onder de volgende gesleept');
+  // twee kolommen: Q2 achter Q1, dan Q2 naar vóór Q1
+  const w0 = (await p.locator('#view th[data-ci="0"].tb-label').boundingBox()).width;
+  await drag('#view .tb-tile[data-kind="col"][data-per="Q2"]', '#view th[data-ci="0"].tb-label', { x: w0 - 3, y: 6 });
+  d = await cur(t);
+  ok(d.kolommen.map(k => k.per).join() === 'Q1,Q2', 'kolom rechts van het midden: erachter · ' + d.kolommen.map(k => k.per));
+  await drag('#view th[data-ci="1"].tb-label', '#view th[data-ci="0"].tb-label', { x: 2, y: 6 });
+  d = await cur(t);
+  ok(d.kolommen.map(k => k.per).join() === 'Q2,Q1', 'kolommen herschikt door te slepen · ' + d.kolommen.map(k => k.per));
+  await drag('#view .tb-tile[data-kind="var"] >> nth=0', '#view .tb-hz');
+  ok((await cur(t)).verschillen.length === 1, 'verschiltegel in de kopzone: verschil toegevoegd');
+  ok(await ev(() => !document.querySelector('#view .tb-ins, #view .tb-over')), 'geen invoeglijn meer na het loslaten');
+};
+const APP_P = x =>new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {
   const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve();

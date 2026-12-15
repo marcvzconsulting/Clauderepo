@@ -71,8 +71,13 @@ table.tb.tb-ed tr.tb-sep td.l .tb-sel{font-size:11px}
 table.tb.tb-ed tr.tb-blank td.l{color:#7a7a7a;font-size:12px}
 table.tb .tb-ph{background:#fff!important;color:#5B6475!important;font-style:italic;font-weight:400!important;text-align:left;border:1px dashed #9aa3b5!important;padding:8px 12px;white-space:normal;min-width:180px}
 table.tb tr.tb-ph td{color:#5B6475;font-style:italic;font-family:var(--txt);text-align:left;border:1px dashed #9aa3b5;padding:14px 12px}
-table.tb .tb-ins-b{box-shadow:inset 3px 0 0 #FFB000!important}
-table.tb .tb-ins-a{box-shadow:inset -3px 0 0 #FFB000!important}
+/* slepen: invoeglijn links/rechts van een kolomkop of boven/onder een regel, lichte tint op de zone die de drop neemt */
+table.tb thead th.tb-ins-b{box-shadow:inset 3px 0 0 #FFB000!important}
+table.tb thead th.tb-ins-a{box-shadow:inset -3px 0 0 #FFB000!important}
+table.tb tbody tr.tb-ins-b td{box-shadow:inset 0 3px 0 #FFB000!important}
+table.tb tbody tr.tb-ins-a td{box-shadow:inset 0 -3px 0 #FFB000!important}
+table.tb thead.tb-over th:not(.tb-gap),table.tb tbody.tb-over td.l{background-image:linear-gradient(rgba(255,176,0,.14),rgba(255,176,0,.14))}
+table.tb tr.tb-drag td,table.tb th.tb-drag{opacity:.45}
 table.tb tr.tb-ins-b td{box-shadow:inset 0 3px 0 #FFB000!important}
 table.tb tr.tb-ins-a td{box-shadow:inset 0 -3px 0 #FFB000!important}
 table.tb thead.tb-over th:not(.tb-gap),table.tb tbody.tb-over tr.tb-ph td{outline:2px dashed #FFB000;outline-offset:-2px}

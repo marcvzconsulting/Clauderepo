@@ -460,7 +460,7 @@
     after() {
       $$('#view details.tb-pg').forEach(el => el.addEventListener('toggle', () => { S.tb.grp[el.dataset.g] = el.open ? 1 : 0; }));
       if (S.tb.focus) { const el = A.$(S.tb.focus); S.tb.focus = null; if (el) el.focus({ preventScroll: true }); }
-      if (TB.afterDrag) TB.afterDrag();
+      dnd(A.$('#view .tbp'));
     }
   };
   const $$ = A.$$;
@@ -499,6 +499,62 @@
     const [x] = arr.splice(i, 1), to = j > i ? j - 1 : j;
     arr.splice(to, 0, x); S.tb.sel = { k: kind, i: to };
     store(d);
+  }
+  // Slepen (HTML5): tegels uit de bouwstenen, kolomkoppen en regels in de tabel. De kopzone (thead.tb-hz) neemt kolommen en
+  // verschillen, de regelzone (tbody.tb-rz) regels; een verkeerde zone krijgt geen preventDefault, dus geen invoeglijn en geen drop.
+  // De plek volgt de cel onder de cursor: links/rechts van het midden (kolom) of boven/onder het midden (regel). Zelfde add/move als de knoppen.
+  let DRAG = null;
+  const clearIns = () => $$('#view .tb-ins, #view .tb-over').forEach(x => x.classList.remove('tb-ins', 'tb-ins-b', 'tb-ins-a', 'tb-over'));
+  function dropAt(e) {
+    if (!DRAG || !e.target.closest) return null;
+    const zone = e.target.closest('#view .tb-hz, #view .tb-rz'), kind = DRAG.move || DRAG.kind, d = curDef();
+    if (!zone || !d || (zone.classList.contains('tb-hz') ? kind === 'row' : kind !== 'row')) return null;
+    const len = kind === 'col' ? d.kolommen.length : kind === 'var' ? d.verschillen.length : d.regels.length, attr = kind === 'col' ? 'ci' : kind === 'var' ? 'vi' : 'ri';
+    let el = null, after = false;
+    if (kind === 'row') {
+      el = e.target.closest('tr[data-ri]');
+      if (el) { const r = el.getBoundingClientRect(); after = e.clientY > r.top + r.height / 2; }
+    } else {
+      // de cel in de onderste kopregel boven dezelfde x (werkt ook boven een samengevoegde groepskop)
+      const cells = [...zone.querySelectorAll(kind === 'col' ? 'th.tb-label[data-ci]' : 'th.tb-vl[data-vi]')];
+      el = cells.find(c => { const r = c.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; }) || null;
+      if (el) { const r = el.getBoundingClientRect(); after = e.clientX > r.left + r.width / 2; }
+      else if (cells.length && e.clientX < cells[0].getBoundingClientRect().left) el = cells[0];
+    }
+    if (!el) return { zone, at: len, kind, els: [] };
+    const i = +el.dataset[attr];
+    return { zone, at: after ? i + 1 : i, kind, side: after ? 'a' : 'b', els: [...zone.querySelectorAll(`[data-${attr}="${i}"]`)] };
+  }
+  function dnd(root) {
+    if (!root || root._dnd) return;
+    root._dnd = 1;
+    root.addEventListener('dragstart', e => {
+      const tl = e.target.closest('.tb-tile'), th = !tl && e.target.closest('th[draggable][data-ci], th[draggable][data-vi]'), tr = !tl && !th && e.target.closest('tr[draggable][data-ri]');
+      const src = tl || th || tr;
+      DRAG = tl ? specOf(tl) : th ? (th.dataset.ci != null ? { move: 'col', i: +th.dataset.ci } : { move: 'var', i: +th.dataset.vi }) : tr ? { move: 'row', i: +tr.dataset.ri } : null;
+      if (!DRAG) return;
+      src.classList.add('tb-drag');
+      try { e.dataTransfer.effectAllowed = DRAG.move ? 'move' : 'copy'; e.dataTransfer.setData('text/plain', src.textContent.trim().slice(0, 60)); } catch (x) { /* oudere browser */ }
+    });
+    root.addEventListener('dragover', e => {
+      const x = dropAt(e);
+      clearIns();
+      if (!x) return;
+      e.preventDefault();
+      try { e.dataTransfer.dropEffect = DRAG.move ? 'move' : 'copy'; } catch (y) { /* oudere browser */ }
+      x.zone.classList.add('tb-over');
+      x.els.forEach(el => el.classList.add('tb-ins', 'tb-ins-' + x.side));
+    });
+    root.addEventListener('dragleave', e => { if (!e.relatedTarget || !root.contains(e.relatedTarget)) clearIns(); });
+    root.addEventListener('drop', e => {
+      const x = dropAt(e), D = DRAG;
+      DRAG = null; clearIns(); $$('#view .tb-drag').forEach(el => el.classList.remove('tb-drag'));
+      if (!x) return;
+      e.preventDefault();
+      if (D.move) { if (x.at !== D.i && x.at !== D.i + 1) move(D.move, D.i, x.at); }
+      else add(D.kind, D.spec, x.at);
+    });
+    root.addEventListener('dragend', () => { DRAG = null; clearIns(); $$('#view .tb-drag').forEach(el => el.classList.remove('tb-drag')); });
   }
   const specOf = el => { const tl = el.closest('.tb-tile'); if (!tl) return null; let sp = {}; try { sp = JSON.parse(tl.dataset.spec || '{}'); } catch (e) { sp = {}; } if (sp.per === 'm') { const m = tl.querySelector('.tb-msel'); sp.per = m ? m.value : 'm' + B.LAST; } return { kind: tl.dataset.kind, spec: sp }; };
   ACT.tbAdd = el => { const x = specOf(el); if (!x) return; S.tb.focus = `#view .tb-tile[data-spec="${CSS.escape(el.closest('.tb-tile').dataset.spec)}"] .tb-add`; add(x.kind, x.spec); };
