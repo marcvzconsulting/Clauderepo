@@ -1141,7 +1141,10 @@
   ACT.logclear = () => { S.logF = {}; A.render(true); };
   const vName = id => (!id ? '' : B.ver(id) ? B.vn(id) : L('verwijderde versie', 'deleted version'));
   // Van en naar in de gekozen taal; "(berekend)" staat erbij als een vast bedrag een berekende waarde vervangt
-  const vT = (s, lg) => { const t = td(tv(s, lg)); return typeof t === 'string' && I.lang === 'en' ? t.replace(/\(berekend\)/g, '(calculated)') : t; };
+  // Van/naar in het logboek (opslag in het Nederlands): getallen, korte en volledige maandnamen in de gekozen taal. Ook voor de Excel-export.
+  const LONGM = new RegExp(`\\b(${A.MLONG.nl.join('|')})\\b`, 'g');
+  const vT = (s, lg) => { const t = td(tv(s, lg)); return typeof t === 'string' && I.lang === 'en' ? t.replace(/\(berekend\)/g, '(calculated)').replace(LONGM, w => A.MLONG.en[A.MLONG.nl.indexOf(w)]) : t; };
+  A.logV = vT;
   ACT.logcopy = () => A.copyText([L('Tijd\tWie\tVersie\tOnderdeel\tObject\tRegel\tMaand\tVan\tNaar\tSoort\tToelichting', 'Time\tWho\tVersion\tUnit\tObject\tLine\tMonth\tFrom\tTo\tType\tNote'), ...filtered().map(e => [td(e.t), e.wie, vName(e.ver == null ? 'FC' : e.ver), e.unit ? A.unit(e.unit).naam : '', tr(e.obj), regT(e.regel), tr(e.m), vT(e.van, e.lg), vT(e.naar, e.lg), tr(e.soort), trn(e.note)].join('\t'))].join('\n'));
   function filtered() {
     const f = S.logF, q = (f.q || '').toLowerCase().trim();

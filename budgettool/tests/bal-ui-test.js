@@ -118,6 +118,20 @@ const SECTIONS = {
     const mt = /berekend zou ([\d.]+) zijn/.exec(txt), got = mt ? +mt[1].replace(/\./g, '') : NaN;
     ok(Math.abs(got - exp) < 1 && Math.abs(exp - 12e6) > 1, `celuitleg: berekend zonder de eigen invoer (${got} tegen ${Math.round(exp)})`);
   },
+  // logboek: verkoopregels bewaren volledige Nederlandse maandnamen; in het Engels getoond als Engelse maandnamen
+  async logEngels(t) {
+    const { ev, ok } = t;
+    await t.p.selectOption('#view select[data-chg="salef"][data-id="sale-6202"][data-f="m"]', '9'); await t.p.waitForTimeout(150);
+    ok(await ev(() => APP.ST.LOG[0].regel === 'Verkoopmaand' && APP.ST.LOG[0].van === 'september' && APP.ST.LOG[0].naar === 'oktober'), 'verkoopmaand in het Nederlands opgeslagen');
+    await ev(() => { const e = APP.ST.LOG[0]; APP.ST.LOG.unshift({ ...e, regel: 'Verkoop toegevoegd', van: '–', naar: 'juni · 4.200.000' }); });
+    await ev(() => { APP.ACT.lang({ dataset: { v: 'en' } }); location.hash = '#log'; }); await t.p.waitForTimeout(300);
+    const rows = await ev(() => [...document.querySelectorAll('#view tbody tr')].slice(0, 2).map(r => r.textContent));
+    ok(/June · 4,200,000/.test(rows[0]) && !/juni/.test(rows[0]), 'Engels: toegevoegde verkoop met Engelse maand (' + rows[0].slice(0, 160) + ')');
+    ok(await ev(() => APP.logV('september · 4.200.000', 'nl') === 'September · 4,200,000'), 'APP.logV (ook de Excel-export van het logboek) vertaalt de maand');
+    ok(/September/.test(rows[1]) && /October/.test(rows[1]) && !/september|oktober/.test(rows[1]), 'Engels: verkoopmaand van en naar in het Engels (' + rows[1].slice(0, 160) + ')');
+    await ev(() => { APP.ACT.lang({ dataset: { v: 'nl' } }); }); await t.p.waitForTimeout(150);
+    ok(await ev(() => /oktober/.test([...document.querySelectorAll('#view tbody tr')][1].textContent)), 'Nederlands: ongewijzigd');
+  },
   // verkoop verwijderen, terugzetten, verschuiven, toevoegen
   async verkoopWegEnTerug(t) {
     const { ev, ok } = t;

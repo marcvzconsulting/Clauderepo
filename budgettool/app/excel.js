@@ -1077,7 +1077,7 @@
     }
     if (id === 'log') {
       const cols = [[L('Tijd', 'Time'), 13], [L('Wie', 'Who'), 18], [L('Versie', 'Version'), 16], [L('Onderdeel', 'Unit'), 22], [L('Object', 'Object'), 22], [L('Regel', 'Line'), 24], [L('Maand', 'Month'), 8], [L('Van', 'From'), 18], [L('Naar', 'To'), 18], [L('Soort', 'Type'), 11], [L('Opmerking', 'Note'), 50]].map(([h, w]) => ({ h, w, t: 'txt' }));
-      const rows = ST.LOG.filter(e => vers.includes(e.ver || 'FC')).map(e => [td(e.t), e.wie || '', B.vn(e.ver || 'FC'), e.unit && A.unit(e.unit) ? uName(e.unit) : '', tr(e.obj) || '', tr(e.regel) || '', tr(e.m) || '', tv(e.van, e.lg) || '', tv(e.naar, e.lg) || '', tr(e.soort) || '', tr(e.note) || '']);
+      const rows = ST.LOG.filter(e => vers.includes(e.ver || 'FC')).map(e => [td(e.t), e.wie || '', B.vn(e.ver || 'FC'), e.unit && A.unit(e.unit) ? uName(e.unit) : '', tr(e.obj) || '', tr(e.regel) || '', tr(e.m) || '', A.logV(e.van, e.lg) || '', A.logV(e.naar, e.lg) || '', tr(e.soort) || '', tr(e.note) || '']);
       return { id, name: nm, cols, rows };
     }
     return { id, name: nm, cols: [], rows: [] };
