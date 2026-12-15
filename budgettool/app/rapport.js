@@ -1067,8 +1067,7 @@
     const t = (P, k) => sum(P[k]);
     // kasimpact: laagste Free Cash excl. Contingency Reserve in de forecastmaanden van FC1 met dit scenario (B.bal met sc: de W&V en het
     // voorstel voor Trade receivables/payables veranderen, ingevulde werkkapitaalstanden blijven staan)
-    const bl = B.bal('FC', sc), fm = M12.filter(m => m > bl.am).length ? M12.filter(m => m > bl.am) : M12, mn = bl.liq[0].min;
-    const lowO = fm.reduce((a2, m) => (bl.liq[m].free < a2.v ? { v: bl.liq[m].free, m } : a2), { v: Infinity, m: fm[0] }), low = lowO.v;
+    const bl = B.bal('FC', sc), lowO = B.lowFree(bl), fm = lowO.ms, mn = bl.liq[0].min, low = lowO.v;
     let be = null;
     const f = x => nrOf({ ...sc, rate: x });
     let lo = -60, hi = 60;

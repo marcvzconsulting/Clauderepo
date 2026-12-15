@@ -196,6 +196,14 @@
     return { ver, am, open, bs, cf, liq, wc, unexpl, alloc: { ves: a.ves, dok: a.dok, tot: a.ves + a.dok, fleet: open.fleet, d: a.ves + a.dok - open.fleet }, sales: sl, pl: L, parts: { dockC, oaC, oaD, sold, proc, afl, sr, F, dp } };
   }
   const balClose = ver => (hasBal(ver) ? bal(ver).bs[11] : data[ver] && data[ver].bal && data[ver].bal.close ? totals(Object.fromEntries(OPENK.map(k => [k, +data[ver].bal.close[k] || 0]))) : null);
+  // Laagste Free Cash excl. Contingency Reserve over de forecastmaanden (na de laatste actualmaand; zonder forecastmaanden het hele
+  // jaar): één definitie voor scherm, rapport, scenario en presentatie. ms = de maanden van het venster (of opgegeven, bijvoorbeeld
+  // die van de bekeken versie voor de vergelijkingsversie), below = aantal maanden daarin onder het minimum.
+  function lowFree(b, ms = null) {
+    ms = ms || (b.am < 11 ? M12.filter(m => m > b.am) : M12);
+    const m = ms.reduce((x, k) => (b.liq[k].free < b.liq[x].free ? k : x), ms[0]);
+    return { v: b.liq[m].free, m, ms, below: ms.filter(k => b.liq[k].free < b.liq[k].min).length };
+  }
   function wcProposal(ver, k) { const b = bal(ver); if (!b) return null; const w = b.wc[k]; return { v: w.prop, ratio: w.ratio, base: w.base, nr3: w.nr3, nrQ4: w.nrQ4 }; }
 
   /* ---------- celopbouw ---------- */
@@ -344,5 +352,5 @@
     if (o.old && o.synced && v.kind === 'fc') { const b = bal(id); for (let m = 0; m <= v.am; m++) D.bal.act[m] = b.bs[m].cash; }
   }
 
-  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balScope, balFresh, balReset, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
+  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balScope, balFresh, balReset, lowFree, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
 })();

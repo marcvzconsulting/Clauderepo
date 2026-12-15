@@ -87,7 +87,7 @@
     const b = B.bal(ver);
     if (!b) return '';
     const lq = b.liq, mn = lq[0].min, bc = cmp && B.hasBal(cmp) ? B.bal(cmp) : null, am = b.am;
-    const low = lq.reduce((a, x, m) => (x.free < a.v ? { v: x.free, m } : a), { v: Infinity, m: 0 }), below = lq.filter(x => x.free < x.min).length;
+    const low = B.lowFree(b), below = low.below, rng = `${MND[low.ms[0]]}–${MND[low.ms[low.ms.length - 1]]}`;
     const chartFn = w => {
       const h = 260, pl = 44, pr = 14, pt = 16, pb = 30, pw = w - pl - pr, ph = h - pt - pb;
       const all = lq.flatMap(x => [x.cash, x.free, x.freeInc]).concat(mn, bc ? bc.liq.map(x => x.cash) : []);
@@ -117,8 +117,8 @@
     };
     const TR = [['cash', 'Total Cash'], ['restr', L('Niet vrij beschikbare kas', 'Restricted cash')], ['free', 'Free Cash excl. Contingency Reserve'], ['cont', 'Contingency reserve'], ['freeInc', 'Free Cash incl. Contingency Reserve'], ['min', 'Min Liquidity']];
     const tbl = H`<table class="balt"><thead><tr><th class="tl">${L('k USD', 'USD k')}</th>${M12.map(m => H`<th class="${m <= am ? 'act' : ''}">${MND[m]}</th>`)}</tr></thead><tbody>${TR.map(([k, l]) => H`<tr class="${k === 'free' ? 'tot' : ''}"><th class="tl" scope="row">${l}</th>${M12.map(m => H`<td class="${m <= am ? 'act' : ''}">${fk(lq[m][k])}</td>`)}</tr>`)}</tbody></table>`;
-    const title = below ? L(`Free Cash excl. Contingency Reserve zakt in ${below} ${below === 1 ? 'maand' : 'maanden'} onder het minimum; laagste stand ${F.m(low.v)} in ${MND[low.m]}`, `Free Cash excl. Contingency Reserve falls below the minimum in ${below} ${below === 1 ? 'month' : 'months'}; lowest balance ${F.m(low.v)} in ${MND[low.m]}`)
-      : L(`De vrije kas blijft elke maand boven het minimum; laagste stand ${F.m(low.v)} in ${MND[low.m]}`, `Free cash stays above the minimum every month; lowest balance ${F.m(low.v)} in ${MND[low.m]}`);
+    const title = below ? L(`In ${rng} zakt Free Cash excl. Contingency Reserve in ${below} ${below === 1 ? 'maand' : 'maanden'} onder het minimum; laagste stand ${F.m(low.v)} in ${MND[low.m]}`, `In ${rng} Free Cash excl. Contingency Reserve falls below the minimum in ${below} ${below === 1 ? 'month' : 'months'}; lowest balance ${F.m(low.v)} in ${MND[low.m]}`)
+      : L(`De vrije kas blijft in ${rng} elke maand boven het minimum; laagste stand ${F.m(low.v)} in ${MND[low.m]}`, `Free cash stays above the minimum every month in ${rng}; lowest balance ${F.m(low.v)} in ${MND[low.m]}`);
     const lg = H`<div class="liqlg" aria-hidden="true"><span><i style="border-color:var(--ink)"></i>Total Cash</span><span><i style="border-color:var(--blue)"></i>Free Cash excl. Contingency Reserve</span><span><i class="area"></i>Free Cash incl. Contingency Reserve</span><span><i class="dash"></i>Min Liquidity</span>${bc ? H`<span><i style="border-color:var(--py)"></i>Total Cash ${B.short(cmp)}</span>` : ''}</div>`;
     return A.figure('liq', H`${title}${A.info ? A.info('bal-liq') : ''}`, L(`Mln USD per maand, ${B.vn(ver)}. Het minimum (${F.m(mn)}) geldt voor Free Cash excl. Contingency Reserve.`, `USD m by month, ${B.vn(ver)}. The minimum (${F.m(mn)}) applies to Free Cash excl. Contingency Reserve.`), H`${lg}${A.chart(chartFn)}`, tbl);
   }
@@ -302,12 +302,12 @@
     const b = B.bal(ver);
     if (!b) return '';
     const end = b.bs[11], ce = B.balClose(cmp), bc = B.hasBal(cmp) ? B.bal(cmp) : null, nd = x => x.mortgage - x.cash, vs = L(`t.o.v. ${B.short(cmp)}`, `vs ${B.short(cmp)}`);
-    const low = b.liq.reduce((a, x, m) => (x.free < a.v ? { v: x.free, m } : a), { v: Infinity, m: 0 }), lowB = bc ? Math.min(...bc.liq.map(x => x.free)) : null;
+    const low = B.lowFree(b), lowB = bc ? B.lowFree(bc, low.ms).v : null, rng = `${MND[low.ms[0]]}–${MND[low.ms[low.ms.length - 1]]}`;
     const info = k => (A.info ? A.info(k) : ''), mn = b.liq[0].min;
     return H`<div class="kpis k3">
           ${A.kpi(H`${L('Kas eind jaar', 'Cash at year end')}${info('bal-kas')}`, F.n(end.cash / 1e6, 1), MLNU(), ce ? `${F.dm(end.cash - ce.cash)} ${vs}` : '–', ce ? cls(end.cash - ce.cash, 5e4) : '')}
           ${A.kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('bal-nd')}`, F.n(nd(end) / 1e6, 1), MLNU(), ce ? `${F.dm(nd(end) - nd(ce))} ${vs}` : '–', ce ? cls(nd(ce) - nd(end), 5e4) : '')}
-          ${A.kpi(H`${L('Laagste vrije kas', 'Lowest free cash')}${info('bal-low')}`, F.n(low.v / 1e6, 1), MLNU(), L(`${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`, `${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`), low.v < mn ? 'neg' : '')}
+          ${A.kpi(H`${L(`Laagste vrije kas ${rng}`, `Lowest free cash ${rng}`)}${info('bal-low')}`, F.n(low.v / 1e6, 1), MLNU(), L(`${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`, `${MND[low.m]} · minimum ${F.m(mn)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`), low.v < mn ? 'neg' : '')}
         </div>`;
   }
 

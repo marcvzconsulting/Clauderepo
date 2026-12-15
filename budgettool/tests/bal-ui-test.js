@@ -118,6 +118,29 @@ const SECTIONS = {
     const mt = /berekend zou ([\d.]+) zijn/.exec(txt), got = mt ? +mt[1].replace(/\./g, '') : NaN;
     ok(Math.abs(got - exp) < 1 && Math.abs(exp - 12e6) > 1, `celuitleg: berekend zonder de eigen invoer (${got} tegen ${Math.round(exp)})`);
   },
+  // laagste vrije kas: overal over de forecastmaanden (zonder actuals het hele jaar), met het venster in de tekst
+  async laagsteVrijeKas(t) {
+    const { ev, ok } = t;
+    const num = s => +String(s).replace(/\./g, '').replace(',', '.').replace('−', '-');
+    // februari (actual) krijgt veel niet vrij beschikbare kas: het laagste punt over twaalf maanden ligt dan in de actuals
+    const r = await ev(() => {
+      const P = BT.data.FC.bal; P.restr = P.restr || Array(12).fill(null); P.restr[1] = 60e6; APP.render();
+      const b = BT.bal('FC'), ms = [3, 4, 5, 6, 7, 8, 9, 10, 11], m = ms.reduce((x, k) => (b.liq[k].free < b.liq[x].free ? k : x), 3);
+      const k = [...document.querySelectorAll('#view .kpi')].find(e => /Laagste vrije kas/.test(e.querySelector('h3').textContent));
+      const fig = [...document.querySelectorAll('#view .figbar h2')].map(e => e.textContent).find(s => /Free Cash|vrije kas/.test(s));
+      return { all: Math.min(...b.liq.map(x => x.free)), fc: b.liq[m].free, mnd: APP.B.MND[m], h3: k.querySelector('h3').textContent, v: k.querySelector('.v').firstChild.textContent, d: k.querySelector('.d').textContent, fig };
+    });
+    ok(r.all < r.fc - 1e6, 'opzet: het laagste punt over twaalf maanden ligt in een actualmaand');
+    ok(/apr–dec/.test(r.h3), `kerncijfer noemt het venster apr–dec (${r.h3})`);
+    ok(Math.abs(num(r.v) - r.fc / 1e6) < 0.051 && r.d.startsWith(r.mnd), `kerncijfer: laagste stand in apr–dec (${r.v} in ${r.d.slice(0, 12)}, verwacht ${(r.fc / 1e6).toFixed(1)} in ${r.mnd})`);
+    ok(/apr–dec/.test(r.fig) && r.fig.includes(r.mnd) && !/ feb\b/.test(r.fig), `grafiektitel over apr–dec (${r.fig})`);
+    // het rapport Balans & kasstroom gebruikt dezelfde kerncijfers
+    await ev(() => { location.hash = '#kas'; }); await t.p.waitForTimeout(300);
+    ok(await ev(() => [...document.querySelectorAll('#view .kpi h3')].some(e => /Laagste vrije kas apr–dec/.test(e.textContent))), 'rapport: kerncijfer met venster');
+    // een budget heeft geen actuals: het hele jaar
+    await ev(() => { APP.S.ver = 'BU'; APP.S.cmp = 'FC'; location.hash = '#bal'; }); await t.p.waitForTimeout(300);
+    ok(await ev(() => [...document.querySelectorAll('#view .kpi h3')].some(e => /Laagste vrije kas jan–dec/.test(e.textContent))), 'budget: jan–dec');
+  },
   // logboek: verkoopregels bewaren volledige Nederlandse maandnamen; in het Engels getoond als Engelse maandnamen
   async logEngels(t) {
     const { ev, ok } = t;
