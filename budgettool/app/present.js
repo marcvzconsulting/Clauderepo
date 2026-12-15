@@ -173,9 +173,12 @@
   }
   const titlePt = t => fitPt([t || ' '], BX.title[2] + 0.3, BX.title[3], 24, 16);
 
-  /* ---------- tabellen (één model voor voorbeeld en PowerPoint) ---------- */
-  // model: { colW: [inch], head: [[tekst, uitlijning]], rows: [{ c: [[tekst, uitlijning, kleurklasse, vet]], tot }], pt, rowH }
-  const RA = 'right';
+  /* ---------- tabellen: huisstijl via Tabellen bouwen (A.TB), één grid voor voorbeeld en PowerPoint ---------- */
+  // Cijfers in k USD zonder decimalen ("-" onder 0,5k), Δ % met één decimaal, geen rood of blauw; oude tot 1 → sub, tot 2 → tot.
+  const kU = () => L('k USD', 'USD k'), vTit = () => L('Verschil', 'Variance');
+  const kv = v => A.TB.fmt({ bron: 'pl' }, v), kd = d => A.TB.fmtD({ bron: 'pl' }, d, 'd'), kp = (a, b) => A.TB.fmtD({ bron: 'pl' }, b ? ((a - b) / Math.abs(b)) * 100 : null, 'dp');
+  const stOf = tot => (tot === 2 ? 'tot' : tot ? 'sub' : 'n');
+  const vlab = v => (B.isAc(v) ? 'Actual' : B.short(v));
 
   /* ---------- slidetypen ---------- */
   const T = {
@@ -237,13 +240,12 @@
         const nr = rows[rows.length - 1];
         return {
           title: L(`${r1.l} ${mAbs(r1.d)} ${hl(r1.d, r1.cost)} dan ${c.cw}, ${lc(r2.l)} ${mAbs(r2.d)} ${hl(r2.d, r2.cost)}`, `${r1.l} ${mAbs(r1.d)} ${hl(r1.d, r1.cost)} than ${c.cw}, ${lc(r2.l)} ${mAbs(r2.d)} ${hl(r2.d, r2.cost)}`),
-          sub: L(`${vt(c)} · ${c.pl} · mln USD · geconsolideerd, zonder interne fees · Δ positief = gunstig`, `${vt(c)} · ${c.pl} · USD m · consolidated, without internal fees · positive Δ = favourable`),
+          sub: L(`${vt(c)} · ${c.pl} · k USD · geconsolideerd, zonder interne fees`, `${vt(c)} · ${c.pl} · USD k · consolidated, without internal fees`),
           bullets: big.slice(0, 3).map(r => L(`${r.l}: ${F.dm(r.d)} (${F.dp(r.dp)}) t.o.v. ${c.cw}`, `${r.l}: ${F.dm(r.d)} (${F.dp(r.dp)}) vs ${c.cw}`))
             .concat(L(`Netto resultaat ${F.m(nr.a)} USD tegen ${F.m(nr.b)} USD in ${c.cn}`, `Net result USD ${F.m(nr.a)} against USD ${F.m(nr.b)} in ${c.cn}`)),
           data: {
-            colW: [2.95, 1.15, 1.15, 1.2, 1.3], pt: 11, rowH: 0.36,
-            head: [['', 'left'], [vcode(c.ver), RA], [vcode(c.cmp), RA], ['Δ', RA], ['Δ %', RA]],
-            rows: rows.map(r => ({ tot: r.tot, c: [[r.l, 'left'], [F.n(r.a / 1e6, 1), RA], [F.n(r.b / 1e6, 1), RA], [dm1(r.d), RA, dcls(r.d, 5e4), 1], [r.b ? F.dp(r.dp) : '–', RA, dcls(r.d, 5e4)]] }))
+            grid: A.TB.gridOf({ hr: 2, titel: c.pl, kop1: kU(), cols: [c.ver, c.cmp].map(v => ({ boven: B.vn(v).replace(/^.* (\d{4})$/, '$1'), label: vlab(v) })), vTitel: vTit(), vlabels: ['Δ', 'Δ %'],
+              rows: rows.map(r => ({ st: stOf(r.tot), label: r.l, v: [kv(r.a), kv(r.b)], d: [kd(r.d), kp(r.a, r.b)] })) })
           }
         };
       }
@@ -271,11 +273,8 @@
           bullets: fl.biz.map(z => L(`${z.n}: ${F.dm(z.d)} trading result, bezetting ${F.p(z.ua)} (${F.dpp(z.ua - z.ub)})`, `${z.n}: ${F.dm(z.d)} trading result, utilisation ${F.p(z.ua)} (${F.dpp(z.ua - z.ub)})`)),
           data: {
             fl,
-            util: {
-              colW: [1.6, 0.85, 0.85, 0.98], pt: 10, rowH: 0.32,
-              head: [[L('Bezetting', 'Utilisation'), 'left'], [vcode(c.ver), RA], [vcode(c.cmp), RA], ['Δ pp', RA]],
-              rows: fl.biz.concat(fl.tot).map(z => ({ tot: z.id === 'all' ? 1 : 0, c: [[z.n, 'left'], [F.p(z.ua), RA], [F.p(z.ub), RA], [F.dn(z.ua - z.ub, 1), RA, dcls(z.ua - z.ub, 0.05), 1]] }))
-            }
+            util: A.TB.gridOf({ hr: 2, titel: L('Bezetting', 'Utilisation'), kop1: c.pl, cols: [c.ver, c.cmp].map(v => ({ boven: B.vn(v).replace(/^.* (\d{4})$/, '$1'), label: vlab(v) })), vTitel: vTit(), vlabels: ['Δ pp'],
+              rows: fl.biz.concat(fl.tot).map(z => ({ st: z.id === 'all' ? 'sub' : 'n', label: z.n, v: [F.p(z.ua), F.p(z.ub)], d: [F.n(z.ua - z.ub, 1)] })) })
           }
         };
       }
@@ -311,7 +310,7 @@
         const { a, b, ea, eb, ya, yb } = balOf(c), an = B.vn(a), bn = B.vn(b), cw = b === c.cmp ? c.cw : bn, nd = x => x.mortgage - x.cash;
         const R = B.BSL.filter(r => r.t !== 'g' && r.t !== 'chk'), dn = nd(ea) - nd(eb);
         const big = R.filter(r => r.t === 'line').map(r => ({ r, d: ea[r.k] - eb[r.k] })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
-        const sol = x => (x.tassets ? (x.teq / x.tassets) * 100 : 0), d0 = x => (Math.abs(x) < 5e4 ? '–' : dm1(x));
+        const sol = x => (x.tassets ? (x.teq / x.tassets) * 100 : 0);
         const bl = [
           L(`Netto schuld (Mortgage loans − Cash at bank) ${F.m(nd(ea))} USD; ${bn}: ${F.m(nd(eb))} USD`, `Net debt (Mortgage loans − Cash at bank) USD ${F.m(nd(ea))}; ${bn}: USD ${F.m(nd(eb))}`),
           L(`Solvabiliteit (Total equity ÷ TOTAL ASSETS) ${F.p(sol(ea))}; ${bn}: ${F.p(sol(eb))}`, `Solvency (Total equity ÷ TOTAL ASSETS) ${F.p(sol(ea))}; ${bn}: ${F.p(sol(eb))}`),
@@ -322,12 +321,11 @@
         return {
           title: flat(dn) ? L(`Netto schuld eind ${ya} ${F.m(nd(ea))} USD, gelijk aan ${cw}`, `Net debt at the end of ${ya} USD ${F.m(nd(ea))}, in line with ${cw}`)
             : L(`Netto schuld eind ${ya} ${F.m(nd(ea))} USD, ${mAbs(dn)} ${dn < 0 ? 'lager' : 'hoger'} dan ${cw}`, `Net debt at the end of ${ya} USD ${F.m(nd(ea))}, ${mAbs(dn)} ${dn < 0 ? 'lower' : 'higher'} than ${cw}`),
-          sub: L(`Balance Sheet per 31-12-${ya} · ${an} t.o.v. ${bn} (31-12-${yb}) · mln USD`, `Balance Sheet at 31-12-${ya} · ${an} vs ${bn} (31-12-${yb}) · USD m`),
+          sub: L(`Balance Sheet per 31-12-${ya} · ${an} t.o.v. ${bn} (31-12-${yb}) · k USD`, `Balance Sheet at 31-12-${ya} · ${an} vs ${bn} (31-12-${yb}) · USD k`),
           bullets: bl,
           data: {
-            colW: [3.25, 1.25, 1.25, 1.15], pt: 9, rowH: 0.21,
-            head: [['', 'left'], [`${vcode(a)} ${ya}`, RA], [`${vcode(b)} ${yb}`, RA], ['Δ', RA]],
-            rows: R.map(r => ({ tot: r.big ? 2 : r.t === 'tot' ? 1 : 0, c: [[r.l, 'left'], [F.n(ea[r.k] / 1e6, 1), RA], [F.n(eb[r.k] / 1e6, 1), RA], [d0(ea[r.k] - eb[r.k]), RA]] }))
+            grid: A.TB.gridOf({ hr: 2, titel: 'Balance Sheet', kop1: kU(), cols: [[a, ya], [b, yb]].map(([v, y]) => ({ boven: `31-12-${y}`, label: vlab(v) })), vTitel: vTit(), vlabels: ['Δ'],
+              rows: R.map(r => ({ st: stOf(r.big ? 2 : r.t === 'tot' ? 1 : 0), label: r.l, v: [kv(ea[r.k]), kv(eb[r.k])], d: [kd(ea[r.k] - eb[r.k])] })) })
           }
         };
       }
@@ -337,7 +335,7 @@
       build(c) {
         const ca = cashOf(c), { a, b, ba, bb } = ca, an = B.vn(a), bn = B.vn(b), cw = b === c.cmp ? c.cw : bn, y = (B.ver(a) || {}).jaar || 2027;
         const Y = k => cfAgg(ba, k, M12), YB = k => cfAgg(bb, k, M12), ch = Y('closing') - Y('opening'), dcfo = Y('cfo') - YB('cfo');
-        const qn = QM.map(ms => cfAgg(ba, 'net', ms)), qLow = qn.indexOf(Math.min(...qn)), d0 = x => (Math.abs(x) < 5e4 ? '–' : dm1(x));
+        const qn = QM.map(ms => cfAgg(ba, 'net', ms)), qLow = qn.indexOf(Math.min(...qn));
         const bl = [
           L(`Kasstroom uit operationele activiteiten ${F.m(Y('cfo'))} USD, ${flat(dcfo) ? 'gelijk aan ' + cw : mAbs(dcfo) + ' ' + (dcfo < 0 ? 'lager' : 'hoger') + ' dan ' + cw}`, `Cash flow from operating activities USD ${F.m(Y('cfo'))}, ${flat(dcfo) ? 'in line with ' + cw : mAbs(dcfo) + ' ' + (dcfo < 0 ? 'lower' : 'higher') + ' than ' + cw}`),
           L(`Investeren ${F.m(Y('cfi'))} USD en financieren ${F.m(Y('cff'))} USD`, `Investing USD ${F.m(Y('cfi'))} and financing USD ${F.m(Y('cff'))}`),
@@ -347,12 +345,12 @@
         else if (b !== c.cmp) bl.push(L(`${c.cn} heeft geen kasstroom per maand; vergeleken met ${bn}`, `${c.cn} has no monthly cash flow; compared with ${bn}`));
         return {
           title: L(`Kas ${ch < 0 ? 'daalt' : 'stijgt'} ${mAbs(ch)} naar ${F.m(Y('closing'))} USD eind ${y}; operationele kasstroom ${F.m(Y('cfo'))} USD`, `Cash ${ch < 0 ? 'falls' : 'rises'} ${mAbs(ch)} to USD ${F.m(Y('closing'))} at the end of ${y}; operating cash flow USD ${F.m(Y('cfo'))}`),
-          sub: L(`Cash flow statement per kwartaal en jaar · ${an} t.o.v. ${bn} · mln USD`, `Cash flow statement by quarter and year · ${an} vs ${bn} · USD m`),
+          sub: L(`Cash flow statement per kwartaal en jaar · ${an} t.o.v. ${bn} · k USD`, `Cash flow statement by quarter and year · ${an} vs ${bn} · USD k`),
           bullets: bl,
           data: {
-            colW: [3.95, 1.1, 1.1, 1.1, 1.1, 1.33, 1.33, 1.32], pt: 10, rowH: 0.225,
-            head: [['', 'left'], ['Q1', RA], ['Q2', RA], ['Q3', RA], ['Q4', RA], [`${vcode(a)} ${L('jaar', 'year')}`, RA], [`${vcode(b)} ${L('jaar', 'year')}`, RA], ['Δ', RA]],
-            rows: B.CFL.map(r => ({ tot: r.big ? 2 : r.t === 'tot' ? 1 : 0, c: [[r.l, 'left'], ...QM.map(ms => [F.n(cfAgg(ba, r.k, ms) / 1e6, 1), RA]), [F.n(Y(r.k) / 1e6, 1), RA], [F.n(YB(r.k) / 1e6, 1), RA], [d0(Y(r.k) - YB(r.k)), RA]] }))
+            grid: A.TB.gridOf({ hr: 2, titel: 'Cash flow', kop1: kU(), vTitel: vTit(), vlabels: ['Δ'],
+              cols: [...QM.map((ms, q) => ({ boven: 'Q' + (q + 1), label: vlab(a) })), { boven: L('Jaar', 'Year'), label: vlab(a), gapBefore: 1 }, { boven: L('Jaar', 'Year'), label: vlab(b) }],
+              rows: B.CFL.map(r => ({ st: stOf(r.big ? 2 : r.t === 'tot' ? 1 : 0), label: r.l, v: [...QM.map(ms => kv(cfAgg(ba, r.k, ms))), kv(Y(r.k)), kv(YB(r.k))], d: [kd(Y(r.k) - YB(r.k))] })) })
           }
         };
       }
@@ -371,12 +369,11 @@
         if (n > sel.length) bl.push(L(`Getoond: de ${sel.length} grootste van ${n}`, `Shown: the ${sel.length} largest of ${n}`));
         return {
           title: n ? L(`${plu(n, 'materiële afwijking', 'materiële afwijkingen', 'material variance', 'material variances')} t.o.v. ${c.cw}, ${k} met toelichting`, `${plu(n, 'materiële afwijking', 'materiële afwijkingen', 'material variance', 'material variances')} vs ${c.cw}, ${k} explained`) : L(`Geen materiële afwijkingen t.o.v. ${c.cw}`, `No material variances vs ${c.cw}`),
-          sub: L(`${vt(c)} · ${c.pl} · Δ in k USD, positief = gunstig`, `${vt(c)} · ${c.pl} · Δ in USD k, positive = favourable`),
+          sub: L(`${vt(c)} · ${c.pl} · Δ in k USD`, `${vt(c)} · ${c.pl} · Δ in USD k`),
           bullets: bl,
           data: {
-            n, colW: [2.6, 1.05, 8.68], pt: 10, rowH: 0.42,
-            head: [[L('Onderdeel', 'Item'), 'left'], ['Δ', RA], [L('Toelichting', 'Explanation'), 'left']],
-            rows: sel.map(x => ({ c: [[`${x.l} · ${x.sub}`, 'left'], [F.dk(x.d), RA, dcls(x.d, 500), 1], [x.t ? cut(x.t) : L('— nog geen toelichting', '— no explanation yet'), 'left', x.t ? '' : 'mut']] }))
+            n, grid: A.TB.gridOf({ hr: 2, titel: L('Onderdeel', 'Item'), kop1: kU(), cols: [{ boven: '', label: 'Δ' }, { boven: '', label: L('Toelichting', 'Explanation'), txt: 1 }], vlabels: [],
+              rows: sel.map(x => ({ st: 'n', label: `${x.l} · ${x.sub}`, v: [kd(x.d), x.t ? cut(x.t) : L('— nog geen toelichting', '— no explanation yet')] })) })
           }
         };
       }
@@ -416,7 +413,6 @@
       }
     }
   };
-  const dcls = (d, eps) => (d > eps ? 'pos' : d < -eps ? 'neg' : '');
 
   const TPL = {
     maand: { n: ['Maandrapportage', 'Monthly report'], s: ['titel', 'samenvatting', 'kerncijfers', 'wv', 'brug', 'vloot', 'afwijkingen'] },
@@ -489,11 +485,11 @@
     const pad = panel ? 0.4 : 0.05, pt = fitPt(lines.length ? lines : [' '], b[2] - pad, b[3] - pad, max, min);
     return H`<div class="ps-bx${panel ? ' ps-panel' : ''}" style="${bxs(b)}"><ul style="${fs(pt)}">${lines.map(x => H`<li>${x}</li>`)}</ul></div>`;
   }
-  function tblHTML(m, b) {
-    const w = m.colW.reduce((s, x) => s + x, 0), rh = `height:${((m.rowH / SW) * 100).toFixed(3)}cqw`; // rijhoogte als in PowerPoint
-    return H`<div class="ps-tbw" style="${bxs(b)}"><table class="ps-tb" style="${fs(m.pt)}"><colgroup>${m.colW.map(x => H`<col style="width:${pc(x, w)}">`)}</colgroup>
-      <thead><tr style="${rh}">${m.head.map(([t, al]) => H`<th class="${al === RA ? 'r' : ''}">${t}</th>`)}</tr></thead>
-      <tbody>${m.rows.map(r => H`<tr class="${r.tot ? 't' + r.tot : ''}" style="${rh}">${r.c.map(([t, al, k, bold]) => H`<td class="${[al === RA ? 'r' : '', k || '', bold ? 'b' : ''].join(' ')}">${t}</td>`)}</tr>`)}</tbody></table></div>`;
+  // Huisstijltabel in een vak: lettergrootte en kolombreedtes uit A.TB.fit (maximaal 9 pt), zelfde maten als de PowerPoint
+  function tblHTML(g, b, f) {
+    f = f || A.TB.fit(g, b);
+    const w = Math.min(b[2], f.colW.reduce((a, x) => a + x, 0));
+    return H`<div class="ps-tbw" style="${bxs([b[0], b[1], w, b[3]])}">${A.TB.html(g, { pt: f.pt, colW: f.colW, rowH: f.rowH })}</div>`;
   }
   function kpiHTML(k, b, c) {
     return H`<div class="ps-kpi" style="${bxs(b)}"><div class="l" style="${fs(12)}">${k.l}</div><div class="v" style="${fs(28)}">${k.value}<span style="${fs(12)}"> ${k.unit}</span></div><div class="d ${k.cls}" style="${fs(12)}">${k.dfull}</div><div class="c" style="${fs(10)}">${c.cn}: ${k.bval}</div></div>`;
@@ -585,19 +581,18 @@
   const LAY = {
     samenvatting: r => bulHTML(r.bullets, BX.full, 20, 12),
     kerncijfers: (r, c) => H`${(r.data.k || []).map((k, i) => kpiHTML(k, kpiBox(i), c))}${bulHTML(r.bullets, [0.5, 5.15, 12.33, 1.6], 15, 10)}`,
-    wv: r => H`${tblHTML(r.data, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
+    wv: r => H`${tblHTML(r.data.grid, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
     brug: r => H`${wfSVG(r.data.st, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
     vloot: r => H`${hbarSVG(vlootItems(r.data.fl), BX.main, HBL, L('Afwijking trading result per schip', 'Trading result variance by vessel'))}${tblHTML(r.data.util, [8.55, 1.75, 4.28, 1.9])}${bulHTML(r.bullets, [8.55, 3.85, 4.28, 2.85], 14, 10, 1)}`,
     kas: (r, c) => H`${cashSVG(c, r.data.ca, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
-    balans: r => H`${tblHTML(r.data, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
-    kasstroom: r => H`${tblHTML(r.data, [0.5, 1.75, 12.33, 3.75])}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
-    afwijkingen: r => H`${r.data.n ? tblHTML(r.data, [0.5, 1.75, 12.33, 3.75]) : H`<div class="ps-empty" style="${bxs([0.5, 1.75, 12.33, 3.75])};${fs(16)}">${L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.')}</div>`}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
+    balans: r => H`${tblHTML(r.data.grid, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
+    kasstroom: r => H`${tblHTML(r.data.grid, [0.5, 1.75, 12.33, 3.75])}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
+    afwijkingen: r => H`${r.data.n ? tblHTML(r.data.grid, [0.5, 1.75, 12.33, 3.75]) : H`<div class="ps-empty" style="${bxs([0.5, 1.75, 12.33, 3.75])};${fs(16)}">${L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.')}</div>`}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
     scenario: r => H`${hbarSVG(torItems(r.data.t), BX.main, TOL, L('Tornado: effect per aanname op het netto resultaat', 'Tornado: effect of each assumption on net result'), [[L('Ongunstige kant', 'Unfavourable side'), C.red], [L('Gunstige kant', 'Favourable side'), C.blue]])}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
     tekst: r => bulHTML(r.bullets, BX.full, 22, 12),
     eigen: r => {
       if (r.data.gone) return H`<div class="ps-empty" style="${bxs([0.5, 2.5, 12.33, 2])};${fs(18)}">${L('Tabel bestaat niet meer. Kies een andere tabel of verwijder deze slide.', 'The table no longer exists. Choose another table or remove this slide.')}</div>`;
-      const b = r.box, f = r.fit, w = Math.min(b[2], f.colW.reduce((a, x) => a + x, 0));
-      return H`<div class="ps-tbw" style="${bxs([b[0], b[1], w, b[3]])}">${A.TB.html(r.data.grid, { pt: f.pt, colW: f.colW, rowH: f.rowH })}</div>${r.bullets.length ? bulHTML(r.bullets, BX.side, 15, 10, 1) : ''}`;
+      return H`${tblHTML(r.data.grid, r.box, r.fit)}${r.bullets.length ? bulHTML(r.bullets, BX.side, 15, 10, 1) : ''}`;
     }
   };
   const kpiBox = i => { const w = (12.33 - 0.5) / 3; return [0.5 + (i % 3) * (w + 0.25), 1.75 + Math.floor(i / 3) * 1.65, w, 1.45]; };
@@ -787,13 +782,13 @@
   /* ---------- slideteksten kopiëren ---------- */
   const EXTRA = {
     kerncijfers: r => r.data.k.map(k => `${k.l}: ${k.value} ${k.unit} (${k.dfull})`),
-    wv: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
+    wv: r => A.TB.tsv(r.data.grid).split('\n'),
     brug: r => r.data.st.map(s => `${s.l}: ${s.type ? F.m(s.v) : F.dm(s.v)}`),
     vloot: r => r.data.fl.all.map(x => `${x.v.naam}: ${F.dk(x.d)}`),
     kas: r => r.data.ca.ba.liq.map((x, m) => `${MND[m]}: ${F.m(x.free)} (${B.vn(r.data.ca.b)} ${F.m(r.data.ca.bb.liq[m].free)})`),
-    balans: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
-    kasstroom: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
-    afwijkingen: r => r.data.rows.map(x => x.c.map(y => y[0]).join(' · ')),
+    balans: r => A.TB.tsv(r.data.grid).split('\n'),
+    kasstroom: r => A.TB.tsv(r.data.grid).split('\n'),
+    afwijkingen: r => (r.data.n ? A.TB.tsv(r.data.grid).split('\n') : []),
     scenario: r => r.data.t.dr.map(d => `${d.l}: ${F.dm(d.lo)} / ${F.dm(d.hi)}`),
     eigen: r => A.TB.tsv(r.data.grid).split('\n')
   };
@@ -829,12 +824,7 @@
     return libP;
   }
   const colOf = k => (k === 'pos' ? C.blue : k === 'neg' ? C.red : k === 'mut' ? C.mut : C.ink);
-  function pTable(sl, m, b) {
-    const ln = (pt, col = C.ink) => ({ type: 'solid', pt, color: col }), no = { type: 'none' };
-    const head = m.head.map(([t, al]) => ({ text: t, options: { bold: true, align: al, color: C.mut, border: [no, no, ln(1), no] } }));
-    const rows = m.rows.map(r => r.c.map(([t, al, k, bold]) => ({ text: t, options: { align: al, fontFace: al === 'left' ? FONT : NUMF, color: colOf(k), bold: !!(bold || r.tot === 2), border: [r.tot ? ln(r.tot === 2 ? 1.5 : 0.75) : no, no, ln(0.5, C.line), no] } })));
-    sl.addTable([head, ...rows], { x: b[0], y: b[1], w: b[2], colW: m.colW, fontFace: FONT, fontSize: m.pt, rowH: m.rowH, valign: 'middle', margin: [0.03, 0.06, 0.03, 0.06], autoPage: false });
-  }
+  const pTable = (sl, g, b) => A.TB.pptx(sl, g, b); // huisstijltabel (tabellen.js)
   const lang = () => I.loc();
   function pBul(sl, lines, b, max, min, panel) {
     const pad = panel ? 0.4 : 0.05, pt = fitPt(lines.length ? lines : [' '], b[2] - pad, b[3] - pad, max, min);
@@ -858,7 +848,7 @@
       });
       pBul(sl, r.bullets, [0.5, 5.15, 12.33, 1.6], 15, 10);
     },
-    wv(p, sl, r) { pTable(sl, r.data, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
+    wv(p, sl, r) { pTable(sl, r.data.grid, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
     brug(p, sl, r) {
       const b = BX.main, g = wfGeo(r.data.st), labels = g.segs.map(s => s.s.sh), z = () => g.segs.map(() => 0);
       const ser = { base: z(), up: z(), up2: z(), dn: z(), dn2: z(), t0: z(), t1: z() };
@@ -902,11 +892,11 @@
       ], { x: b[0], y: b[1], w: b[2], h: b[3], showLegend: true, legendPos: 'b', valAxisMinVal: g.mn, valAxisMaxVal: g.mx, valAxisMajorUnit: g.step, valAxisLabelFormatCode: '#,##0', valGridLine: { color: 'E7EAF0', size: 0.75 }, catAxisLabelFontSize: 11, layout: CAL, ...AX, altText: L('Vrije kas per maand met de minimale liquiditeit', 'Free cash by month with the minimum liquidity') });
       pBul(sl, r.bullets, BX.side, 15, 10, 1);
     },
-    balans(p, sl, r) { pTable(sl, r.data, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
+    balans(p, sl, r) { pTable(sl, r.data.grid, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
     eigen(p, sl, r) { A.TB.pptx(sl, r.data.grid, r.box, r.fit); if (r.bullets.length) pBul(sl, r.bullets, BX.side, 15, 10, 1); },
-    kasstroom(p, sl, r) { pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]); pBul(sl, r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10); },
+    kasstroom(p, sl, r) { pTable(sl, r.data.grid, [0.5, 1.75, 12.33, 3.75]); pBul(sl, r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10); },
     afwijkingen(p, sl, r) {
-      if (r.data.n) pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]);
+      if (r.data.n) pTable(sl, r.data.grid, [0.5, 1.75, 12.33, 3.75]);
       else sl.addText(L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.'), { x: 0.5, y: 1.75, w: 12.33, h: 1, fontFace: FONT, fontSize: 16, color: C.mut });
       pBul(sl, r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10);
     },

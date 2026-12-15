@@ -11,6 +11,7 @@ table.tb thead th{background:#1F70C1;color:#fff;font-size:inherit;font-weight:40
 table.tb thead th.tb-title{font-weight:700;font-size:1.12em;text-align:left}
 table.tb thead th.tb-k1,table.tb thead th.tb-k2{text-align:left}
 table.tb thead th.tb-grp,table.tb thead th.tb-vt{text-align:center}
+table.tb thead th.l{text-align:left}
 table.tb .b{font-weight:700}
 table.tb .it{font-style:italic}
 table.tb th.tb-gap,table.tb td.tb-gap{background:#fff!important;width:12px;min-width:12px;max-width:12px;padding:0;border:0!important}

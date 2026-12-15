@@ -312,6 +312,29 @@ SECTIONS.weg = async t => {
   const n = f ? (await slidesXml(f)).length : -1;
   ok(n === nOn - 1, `pptx zonder de slide: ${n} van ${nOn} · ${msg}`);
 };
+// slidesstijl: de bestaande tabelslides (rvc) in huisstijl: blauwe kop, k USD zonder decimalen, geen rood/blauw, ondertitel zonder "gunstig"
+SECTIONS.slidesstijl = async t => {
+  const { ev, ok } = t;
+  await t.go('presentatie');
+  await t.click('[data-act="peTpl"][data-v="rvc"]');
+  for (const type of ['wv', 'vloot', 'balans', 'kasstroom', 'afwijkingen']) {
+    const i = await ev(ty => JSON.parse(localStorage.getItem('bt-deck-1')).decks.rvc.findIndex(s => s.type === ty), type);
+    await t.click(`.pe-sel[data-i="${i}"]`);
+    const s = await ev(() => {
+      const tb = document.querySelector('#pe-prev table.tb'); if (!tb) return null;
+      const td = [...tb.querySelectorAll('td.r')].map(x => x.textContent).filter(Boolean);
+      return { head: getComputedStyle(tb.querySelector('thead th:not(.tb-gap)')).backgroundColor, dec: td.some(x => /,\d$/.test(x)), red: !!tb.querySelector('.neg,.pos'), sub: document.querySelector('#pe-prev').textContent, old: !!document.querySelector('#pe-prev table.ps-tb') };
+    });
+    ok(s && s.head === 'rgb(31, 112, 193)' && !s.red && !s.old && (type === 'vloot' || !s.dec) && /k USD|USD k/.test(s.sub) && !/gunstig|favourable/.test(s.sub), `${type}: huisstijl, k USD zonder decimalen, geen kleur · ` + JSON.stringify(s && { ...s, sub: s.sub.slice(0, 140) }));
+  }
+  const i = await ev(() => JSON.parse(localStorage.getItem('bt-deck-1')).decks.rvc.findIndex(s => s.type === 'wv'));
+  await t.click(`.pe-sel[data-i="${i}"]`);
+  const r = await ev(() => {
+    const tr = [...document.querySelectorAll('#pe-prev table.tb tbody tr')].find(x => x.querySelector('td.l').textContent === 'EBITDA');
+    return { got: tr && tr.querySelector('td.r').textContent, want: APP.F.n(APP.R.mv(APP.S.ver, 'ebitda', 'all', APP.period().idx) / 1000) };
+  });
+  ok(r.got === r.want, `W&V-slide: EBITDA kolom 1 = mv() in k USD · ${r.got} / ${r.want}`);
+};
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {

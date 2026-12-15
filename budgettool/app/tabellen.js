@@ -126,7 +126,7 @@
     spec.cols.forEach((c, i) => { if (c.gapBefore && i > 0) cols.push({ kind: 'gap' }); cols.push({ kind: c.txt ? 'txt' : 'num', i, ci: c.ci }); });
     if (nv) { cols.push({ kind: 'gap' }); spec.vlabels.forEach((x, j) => cols.push({ kind: 'var', i: j, vi: (spec.vi || [])[j] })); }
     const C = spec.cols, head = [];
-    const per = (kind, txt, o = {}) => cols.slice(1).map(c => (c.kind === 'gap' ? { kind: 'gap', t: '' } : c.kind === 'var' ? null : { kind, t: txt(C[c.i]), ci: C[c.i].ci, ...o })).filter(Boolean);
+    const per = (kind, txt, o = {}) => cols.slice(1).map(c => (c.kind === 'gap' ? { kind: 'gap', t: '' } : c.kind === 'var' ? null : { kind, t: txt(C[c.i]), ci: C[c.i].ci, ...(C[c.i].txt ? { al: 'l' } : {}), ...o })).filter(Boolean);
     const grpRow = () => {
       const out = [];
       cols.slice(1).forEach(c => {
@@ -230,7 +230,7 @@
     const selB = (s, i, t) => (ed && i != null ? H`<button class="tb-sel" data-act="tbSel" data-s="${s}" data-i="${i}" aria-pressed="${sel.k === s && sel.i === i}">${t || raw('&nbsp;')}</button>` : t);
     const thH = c => {
       const sp = c.span > 1 ? raw(` colspan="${c.span}"`) : '', on = (c.ci != null && sel.k === 'col' && sel.i === c.ci) || (c.vi != null && sel.k === 'var' && sel.i === c.vi);
-      const cl = `tb-${c.kind}${c.b ? ' b' : ''}${c.it ? ' it' : ''}${on ? ' tb-on' : ''}`;
+      const cl = `tb-${c.kind}${c.b ? ' b' : ''}${c.it ? ' it' : ''}${c.al === 'l' ? ' l' : ''}${on ? ' tb-on' : ''}`;
       const st = o.pt && c.kind === 'title' ? cqw(o.pt + 1.5) : '';
       if (c.kind === 'gap') return H`<th class="tb-gap" aria-hidden="true"></th>`;
       const drag = ed && ((c.ci != null && (c.kind === 'boven' || c.kind === 'label')) || (c.vi != null && c.kind === 'vl')) ? raw(' draggable="true"') : '';
@@ -642,15 +642,18 @@
     });
   }
   // grid + vak [x, y, w, h] in inch → { pt, rowH, colW (inch), heights (inch per rij: kop, dan regels), over: { rows, cols }, n: { rows, cols, maxRows } }
+  // Een tekstkolom (toelichting) krijgt de rest van de vakbreedte; een regel met lange tekst wordt hoger (geschat aantal tekstregels).
   function fit(g, box) {
-    const nat = natural(g), wNat = nat.reduce((a, x) => a + x, 0);
-    const hOf = pt => g.head.length * rowHOf(pt) + g.body.reduce((a, r) => a + (r.st === 'sep' ? sepHOf(pt) : rowHOf(pt)), 0);
+    const nat = natural(g), wNat = nat.reduce((a, x) => a + x, 0), tx = g.cols.map((c, j) => (c.kind === 'txt' ? j : -1)).filter(j => j >= 0);
+    const widths = pt => { const w = nat.map(x => (x * pt) / 9), rest = box[2] * 72 - w.reduce((a, x) => a + x, 0); if (tx.length && rest > 0) tx.forEach(j => { w[j] += rest / tx.length; }); return w; };
+    const rowsH = pt => { const w = widths(pt); return g.body.map(r => { if (r.st === 'sep') return sepHOf(pt); const ln = Math.max(1, ...tx.map(j => Math.ceil(tw(r.cells[j].t, pt, false) / Math.max(10, w[j] - (PAD * pt) / 9)))); return (ln * pt * 1.22 + 1.2) / 72; }); };
+    const hOf = pt => g.head.length * rowHOf(pt) + rowsH(pt).reduce((a, x) => a + x, 0);
     let pt = 9;
     for (let p = 9; p >= 6; p -= 0.5) { pt = p; if ((wNat * p) / 9 / 72 <= box[2] + 1e-9 && hOf(p) <= box[3] + 1e-9) break; }
-    const s = pt / 9, over = { rows: hOf(pt) > box[3] + 1e-9, cols: (wNat * s) / 72 > box[2] + 1e-9 };
-    const heights = [...g.head.map(() => rowHOf(pt)), ...g.body.map(r => (r.st === 'sep' ? sepHOf(pt) : rowHOf(pt)))];
+    const over = { rows: hOf(pt) > box[3] + 1e-9, cols: (wNat * pt) / 9 / 72 > box[2] + 1e-9 };
+    const heights = [...g.head.map(() => rowHOf(pt)), ...rowsH(pt)];
     const maxRows = Math.max(0, Math.floor((box[3] - g.head.length * rowHOf(6)) / rowHOf(6)));
-    return { pt, rowH: rowHOf(pt), colW: nat.map(w => (w * s) / 72), heights, over, n: { rows: g.body.length, cols: g.cols.filter(c => c.kind !== 'lab' && c.kind !== 'gap').length, maxRows } };
+    return { pt, rowH: rowHOf(pt), colW: widths(pt).map(w => w / 72), heights, over, n: { rows: g.body.length, cols: g.cols.filter(c => c.kind !== 'lab' && c.kind !== 'gap').length, maxRows } };
   }
   // Echte PowerPoint-tabel in de huisstijl (§6.5). PptxGenJS kent geen stippellijn of dubbele lijn: sep wordt een streepjeslijn
   // van 0,75 pt (404040), total krijgt 0,75 pt boven en 1,5 pt onder.
@@ -661,7 +664,7 @@
     const no = { type: 'none' }, ln = (pt, color = XL.K, type = 'solid') => ({ type, pt, color }), none4 = [no, no, no, no];
     const rows = g.head.map(r => r.map(c => {
       if (c.kind === 'gap') return { text: '', options: { fill: { color: XL.W }, border: none4 } };
-      const o = { fill: { color: XL.BLUE }, color: XL.W, bold: !!(c.b || c.kind === 'title'), italic: !!c.it, align: HAL[c.kind] || 'right', fontFace: XL.FONT, fontSize: c.kind === 'title' ? f.pt + 1.5 : f.pt, border: none4 };
+      const o = { fill: { color: XL.BLUE }, color: XL.W, bold: !!(c.b || c.kind === 'title'), italic: !!c.it, align: c.al === 'l' ? 'left' : HAL[c.kind] || 'right', fontFace: XL.FONT, fontSize: c.kind === 'title' ? f.pt + 1.5 : f.pt, border: none4 };
       if (c.span > 1) o.colspan = c.span;
       return { text: c.t || '', options: o };
     }));
@@ -680,7 +683,7 @@
       }));
     });
     const w = f.colW.reduce((a, x) => a + x, 0);
-    sl.addTable(rows, { x: box[0], y: box[1], w, colW: f.colW, rowH: f.heights, fontFace: XL.FONT, fontSize: f.pt, color: XL.K, valign: 'middle', margin: [0.02, 0.06, 0.02, 0.06], autoPage: false });
+    sl.addTable(rows, { x: box[0], y: box[1], w, colW: f.colW, rowH: f.heights, fontFace: XL.FONT, fontSize: f.pt, color: XL.K, valign: 'middle', margin: [0.6 / 72, 0.06, 0.6 / 72, 0.06], autoPage: false });
   }
 
   Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html, tsv, norm, all, get, put, del, reset, LIM, fit, pptx });
