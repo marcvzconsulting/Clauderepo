@@ -2,7 +2,7 @@
 
 Klikbaar prototype van een budget-, forecast- en rapportagetool voor een **fictieve** rederij, in het Nederlands en Engels. Alle schepen, mensen, entiteiten en cijfers zijn verzonnen; het scherm toont dat met de chip "Fictieve cijfers". Dit prototype staat los van de Helder CFO Cockpit in de rest van deze repository.
 
-Versie in deze map: **5.5**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
+Versie in deze map: **5.6**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
 
 ## Openen
 

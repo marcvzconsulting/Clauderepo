@@ -463,6 +463,11 @@
     if (sl.type === 'eigen' && r.data.grid) { r.bullets = r.bullets.slice(0, 4); r.box = r.bullets.length ? BX.main : BX.full; r.fit = A.TB.fit(r.data.grid, r.box); }
     return r;
   }
+  // Een eigen-tabelslide waarvan de tabel verwijderd is: telt niet mee in nummering, presenteren en download
+  const gone = s => s.type === 'eigen' && !(A.TB && A.TB.get(s.tab));
+  // Meldingen bij een slide: die van de tabel zelf (bijvoorbeeld een versie die niet meer bestaat) en "past niet"
+  const gridWarn = r => (r && r.data && r.data.grid && r.data.grid.warn) || [];
+  const slideWarn = r => [...gridWarn(r).map(w => w + '.'), fitWarn(r)].filter(Boolean).join(' ');
   // Waarschuwing als een eigen tabel zelfs bij 6 pt niet in het vak past (de download maakt hem toch)
   function fitWarn(r) {
     if (!r || !r.fit || (!r.fit.over.rows && !r.fit.over.cols)) return '';
@@ -628,7 +633,7 @@
     return auto ? H`<span class="pill blue">${L('Automatische tekst', 'Automatic text')}</span>`
       : H`<span class="pill">${L('Aangepast', 'Edited')}</span><button type="button" class="btn sm" data-act="peRestore" data-f="${f}">${L('Herstel automatische tekst', 'Restore automatic text')}</button>`;
   }
-  function numbers(dk) { let n = 0; return dk.map(s => (s.on ? ++n : 0)); }
+  function numbers(dk) { let n = 0; return dk.map(s => (s.on && !gone(s) ? ++n : 0)); }
 
   V.presentatie = {
     render() {
@@ -646,7 +651,7 @@
           <section class="card pe-list" aria-labelledby="pe-lh"><h2 id="pe-lh">${L('Slides', 'Slides')}</h2><p class="sub">${L('Vink uit wat niet mee moet. Sleep een slide of gebruik de pijltjes om de volgorde te wijzigen.', 'Untick what should be left out. Drag a slide or use the arrows to change the order.')}</p>
             <ol class="pe-ol">${rs.map((r, i) => H`<li class="pe-it${i === D.cur ? ' cur' : ''}${r.sl.on ? '' : ' off'}" draggable="true" data-i="${i}">
               <input type="checkbox" data-chg="peOn" data-i="${i}"${r.sl.on ? raw(' checked') : ''} aria-label="${L('Opnemen in presentatie', 'Include in presentation')}: ${typeName(r.type)}">
-              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span>${fitWarn(r) ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Past niet', 'Does not fit')}</span></span>` : r.data.gone ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Tabel weg', 'Table gone')}</span></span>` : ''}</button>
+              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span>${fitWarn(r) ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Past niet', 'Does not fit')}</span></span>` : gridWarn(r).length ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Controleren', 'Check')}</span></span>` : r.data.gone ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Tabel weg', 'Table gone')}</span></span>` : ''}</button>
               <span class="pe-mv"><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="-1" data-k="pe" data-m="u${i}" aria-label="${L('Omhoog', 'Move up')}: ${typeName(r.type)}"${i === 0 ? raw(' disabled') : ''}>↑</button><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="1" data-k="pe" data-m="d${i}" aria-label="${L('Omlaag', 'Move down')}: ${typeName(r.type)}"${i === rs.length - 1 ? raw(' disabled') : ''}>↓</button><button type="button" class="btn sm" data-act="peDel" data-i="${i}" aria-label="${L('Verwijderen', 'Remove')}: ${typeName(r.type)}">×</button></span></li>`)}</ol>
             <div class="pe-add"><label for="pe-addsel">${L('Slide toevoegen', 'Add slide')}</label><select id="pe-addsel">${Object.keys(T).map(t => H`<option value="${t}">${typeName(t)}</option>`)}</select><button type="button" class="btn sm" data-act="peAdd">${L('Toevoegen', 'Add')}</button></div>
           </section>
@@ -654,7 +659,7 @@
             <section class="card pe-pv" aria-labelledby="pe-ph">
               <div class="pe-bar"><h2 id="pe-ph">${cur ? (num[D.cur] ? L(`Slide ${num[D.cur]} van ${nOn}`, `Slide ${num[D.cur]} of ${nOn}`) : L('Slide staat uit', 'Slide is switched off')) : L('Voorbeeld', 'Preview')}</h2>
                 <span class="acts"><button type="button" class="btn sm" data-act="peSel" data-i="${D.cur - 1}" data-k="pe" data-m="prev" aria-label="${L('Vorige slide', 'Previous slide')}"${D.cur <= 0 ? raw(' disabled') : ''}>←</button><button type="button" class="btn sm" data-act="peSel" data-i="${D.cur + 1}" data-k="pe" data-m="next" aria-label="${L('Volgende slide', 'Next slide')}"${D.cur >= rs.length - 1 ? raw(' disabled') : ''}>→</button></span></div>
-              ${fitWarn(cur) ? H`<p class="pe-warn" role="status">${fitWarn(cur)}</p>` : ''}
+              ${slideWarn(cur) ? H`<p class="pe-warn" role="status">${slideWarn(cur)}</p>` : ''}
               <div id="pe-prev" class="pe-prev${cur && !cur.sl.on ? ' is-off' : ''}">${slideHTML(cur, num[D.cur], c)}</div>
               <p class="note">${L('Voorbeeld van de PowerPoint-slide. In de download zijn grafieken en tabellen echte PowerPoint-objecten.', 'Preview of the PowerPoint slide. In the download, charts and tables are real PowerPoint objects.')}</p>
             </section>
@@ -728,7 +733,7 @@
     const dk = deck(), s = dk[D.cur]; if (!s) return;
     const c = ctx(), r = resolve(s, c), num = numbers(dk);
     const pv = $('#pe-prev'); if (pv) pv.innerHTML = slideHTML(r, num[D.cur], c).s;
-    const pw = $('#view .pe-warn'), wt = fitWarn(r);
+    const pw = $('#view .pe-warn'), wt = slideWarn(r);
     if (pw && !wt) pw.remove(); else if (pw) pw.textContent = wt; else if (wt && pv) pv.insertAdjacentHTML('beforebegin', H`<p class="pe-warn" role="status">${wt}</p>`.s);
     const li = $(`.pe-it[data-i="${D.cur}"] .pe-tx span`); if (li) li.textContent = r.title;
     const tb = $('#pe-tb'); if (tb) tb.innerHTML = badge('title', r).s;
@@ -746,7 +751,7 @@
     MEMO = {};
     const c = ctx(), dk = deck(), list = dk.filter(s => s.on).map(s => resolve(s, c)).filter(r => !r.data.gone);
     if (!list.length) { A.toast(L('Zet eerst minstens één slide aan.', 'Switch on at least one slide first.')); return; }
-    let i = Math.max(0, dk.slice(0, D.cur + 1).filter(s => s.on).length - 1);
+    let i = Math.min(list.length - 1, Math.max(0, dk.slice(0, D.cur + 1).filter(s => s.on && !gone(s)).length - 1));
     const ov = document.createElement('div');
     ov.className = 'pe-show'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', L('Presentatie', 'Presentation')); ov.tabIndex = -1;
     document.body.appendChild(ov);

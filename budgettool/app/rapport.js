@@ -65,7 +65,7 @@
   // Kostenplaatsen achter een filter: 'cc:<id>', 'ent:<entiteit>', 'all' of 'grp' (alle); null = geen kostenplaatsfilter
   const ccsOf = f => (f.startsWith('cc:') ? [f.slice(3)] : f.startsWith('ent:') ? entCCs(f.slice(4)) : f === 'all' || f === 'grp' ? CC.map(c => c.id) : null);
   const fname = f => (f === 'all' ? L('Groep', 'Group') : f === 'grp' ? L('Groep (G&A, overig)', 'Group (G&A, other)') : f === 'top' ? L('Overige posten en afschrijvingen', 'Other items and depreciation') : f.startsWith('cc:') ? ccName(f.slice(3)) : f.startsWith('ent:') ? entLbl(f.slice(4)) : A.ves(f) ? A.ves(f).naam : A.bizName(f));
-  const ROUTEN = { pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Balans & kasstroom', 'Balance sheet & cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
+  const ROUTEN = { tabellen: ['Tabellen bouwen', 'Build tables'], pl: ['Winst & verlies', 'Profit & loss'], kpi: ["Vloot-KPI's", 'Fleet KPIs'], kas: ['Balans & kasstroom', 'Balance sheet & cash flow'], afwijking: ['Afwijkingen', 'Variances'], verkenner: ['Verkenner', 'Explorer'], schip: ['Scheepsanalyse', 'Vessel analysis'], kostenplaats: ['Kostenplaatsanalyse', 'Cost centre analysis'], scenario: ["Scenario's", 'Scenarios'], trend: ['Trend & nauwkeurigheid', 'Trend & accuracy'] };
   const routeName = r => (ROUTEN[r] ? L(...ROUTEN[r]) : r);
 
   // Rekenresultaten per tekenbeurt bewaren (de rekenkern rekent elke keer alles door)
@@ -1540,7 +1540,8 @@
       c.dataset.act = 'rcx'; c.dataset.cx = ['bal', ...c.dataset.bx.split(':'), t.dataset.bver, t.dataset.bcmp || ''].join('|'); c.tabIndex = -1;
     });
     $$(onBal ? '#view table[data-sheet]' : '#view table').forEach(t => {
-      if (!onBal) t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
+      // Eigen tabellen (table.tb) hebben per cel een eigen uitleg of geen: de algemene uitleg zou de bekeken versies noemen, niet die van de kolom
+      if (!onBal && !t.classList.contains('tb')) t.querySelectorAll('td:not([data-act])').forEach(c => { if (cxOk(c)) { c.dataset.act = 'rcx'; c.dataset.cx = 'gen'; c.tabIndex = -1; } });
       const first = t.querySelector('td[data-act="rcx"]');
       if (first) first.tabIndex = 0;
     });

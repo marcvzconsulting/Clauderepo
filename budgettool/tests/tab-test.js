@@ -365,6 +365,136 @@ SECTIONS.uitleg = async t => {
   const g = await ev(() => ['lege-kolom', 'regelstijl', 'verschilblok'].map(k => { const x = document.querySelector('#g-' + k + ' dt'); return x ? x.textContent.trim() : '–'; }));
   ok(g[0] === 'Lege kolom' && g[1] !== '–' && g[2] !== '–', 'begrippen: ' + g.join(', '));
 };
+// ---------- eindreview 5.6: één sectie per bevinding ----------
+const pick = async (t, id, fn) => { await t.ev(([id, fn]) => { const d = APP.TB.get(id); if (fn) (0, eval)('(' + fn + ')')(d); APP.TB.put(d); APP.S.tb.cur = id; APP.S.tb.sel = null; APP.render(true); }, [id, fn ? String(fn) : '']); await t.p.waitForTimeout(250); };
+// fixobj: een regel "per object" zonder objecten binnen het filter blijft één regel met – en een reden; ook een maat die op dat niveau niet bestaat
+SECTIONS.fixobj = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await pick(t, 'vb-hire', d => { d.filter = 'cc:' + BT.CC[0].id; });
+  const a = await ev(() => ({ n: document.querySelectorAll('#view table.tb tbody tr[data-ri]').length, ph: !!document.querySelector('#view table.tb tbody tr.tb-ph'), v: [...document.querySelectorAll('#view table.tb tbody tr[data-ri] td.r')].map(x => x.textContent) }));
+  ok(a.n === 1 && !a.ph && a.v.length && a.v.every(x => x === '–'), 'per schip met een kostenplaatsfilter: één regel met – · ' + JSON.stringify(a).slice(0, 160));
+  if (a.n) {
+    await t.click('#view table.tb tbody tr[data-ri="0"] [data-act="tbSel"]');
+    const w = await ev(() => (document.querySelector('#view .tb-set .tb-warn') || {}).textContent || '');
+    ok(/geen schepen/i.test(w), 'reden in het regelpaneel: ' + w);
+  }
+  await pick(t, 'vb-hire', d => { d.filter = 'all'; d.regels = [{ bron: 'obj', soort: 'cc', m: 'hire', stijl: 'n', vet: false }]; });
+  await t.click('#view table.tb tbody tr[data-ri="0"] [data-act="tbSel"]');
+  const w2 = await ev(() => (document.querySelector('#view .tb-set .tb-warn') || {}).textContent || '');
+  ok(/kostenplaats/i.test(w2), 'hire per day per kostenplaats: reden in het regelpaneel · ' + w2);
+};
+// fixslide: een verdwenen versie meldt zich op de slide; presenteren en nummeren slaan een verwijderde tabel over
+SECTIONS.fixslide = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await pick(t, 'vb-cf', d => { d.kolommen[1].ver = 'V7'; });
+  await addEigen(t, 'vb-cf');
+  const s = await ev(() => ({ w: (document.querySelector('#view .pe-warn') || {}).textContent || '', b: !!document.querySelector('.pe-sel[aria-current] .pe-fitb .pill.warn') }));
+  ok(/bestaat niet meer/.test(s.w) && s.b, 'eigen slide met een verdwenen versie: waarschuwing en badge · ' + JSON.stringify(s));
+  await addEigen(t, 'vb-wv');
+  await ev(() => { APP.TB.del('vb-wv'); APP.render(true); }); await p.waitForTimeout(250);
+  const gi = await ev(() => { const x = JSON.parse(localStorage.getItem('bt-deck-1')); return x.decks[x.tpl].findIndex(s => s.type === 'eigen' && s.tab === 'vb-wv'); });
+  await t.click(`.pe-sel[data-i="${gi}"]`);
+  const nums = await ev(i => ({ i, n: document.querySelector(`.pe-sel[data-i="${i}"] .pe-n`).textContent, h: document.querySelector('.pe-h1 + p').textContent }), gi);
+  await t.click('[data-act="peShow"]');
+  const sh = await ev(() => { const o = document.querySelector('.pe-show'); return o ? { cnt: o.querySelector('.pe-cnt').textContent, empty: /Geen slides/.test(o.textContent) } : null; });
+  const [k, n] = sh ? sh.cnt.split('/').map(x => +x.trim()) : [0, 0];
+  ok(sh && !sh.empty && k >= 1 && k <= n, 'presenteren vanaf een slide met een verwijderde tabel · ' + JSON.stringify(sh));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  const m = /(\d+) van (\d+) slides/.exec(nums.h);
+  ok(nums.n === '–' && m && +m[1] < +m[2], 'de slide zonder tabel telt niet mee in de nummering · ' + JSON.stringify(nums));
+};
+// fixinvoer: typen in een veld en dan klikken of tabben werkt; de horizontale scroll van de tabel blijft staan
+SECTIONS.fixinvoer = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await pick(t, 'vb-wv');
+  await t.click('#view table.tb tbody tr[data-ri="0"] [data-act="tbSel"]');
+  await p.fill('#view .tb-set input[data-f="label"]', 'Omzet');
+  await p.click('#view table.tb tbody tr[data-ri="2"] [data-act="tbSel"]'); await p.waitForTimeout(450);
+  const a = await ev(() => ({ sel: APP.S.tb.sel, l: document.querySelector('#view table.tb tbody tr[data-ri="0"] td.l').textContent.trim() }));
+  ok(a.sel && a.sel.k === 'row' && a.sel.i === 2 && a.l === 'Omzet', 'typen en dan een andere regel klikken: de klik telt en het label staat · ' + JSON.stringify(a));
+  await t.click('#view [data-act="tbSel"][data-s=""]');
+  await p.focus('#view .tb-set input[data-f="kop0"]');
+  await p.keyboard.type('Titel X'); await p.keyboard.press('Tab'); await p.waitForTimeout(450);
+  const b = await ev(() => ({ f: document.activeElement && document.activeElement.dataset.f, t: document.querySelector('#view table.tb thead th.tb-title').textContent.trim() }));
+  ok(b.f === 'kop1' && b.t === 'Titel X', 'Tab na typen gaat naar het volgende veld · ' + JSON.stringify(b));
+  const sc = await ev(() => { const w = document.querySelector('#view .tb-wrap'); w.scrollLeft = w.scrollWidth; return { max: w.scrollLeft, over: w.scrollWidth > w.clientWidth }; });
+  const ths = await ev(() => document.querySelectorAll('#view table.tb thead th.tb-label[data-ci] [data-act="tbSel"]').length);
+  await t.click(`#view table.tb thead th.tb-label[data-ci] >> nth=${ths - 1} >> [data-act="tbSel"]`);
+  const c = await ev(() => { const w = document.querySelector('#view .tb-wrap'), on = document.querySelector('#view table.tb th.tb-on, #view table.tb [aria-pressed="true"]'); const wr = w.getBoundingClientRect(), r = on && on.getBoundingClientRect(); return { sl: w.scrollLeft, vis: !!r && r.left >= wr.left - 1 && r.right <= wr.right + 1 }; });
+  ok(sc.over && c.sl > 0 && c.vis, 'kolom rechts kiezen: de tabel blijft gescrold en de kop is zichtbaar · ' + JSON.stringify({ ...sc, ...c }));
+};
+// fixexcel: Kopiëren voor Excel met een gewoon minteken; celuitleg noemt het scherm Tabellen bouwen; geen algemene uitleg met verkeerde versies
+SECTIONS.fixexcel = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await pick(t, 'vb-wv');
+  const s = await ev(() => APP.TB.tsv(APP.TB.resolve(APP.TB.get('vb-wv'))));
+  ok(!/−/.test(s) && /\t-\d/.test(s), 'TSV zonder typografisch minteken · ' + s.split('\n')[4]);
+  await ev(() => { const tr = [...document.querySelectorAll('#view table.tb tbody tr')].find(x => (x.querySelector('td.l') || {}).textContent === 'EBITDA'); tr.querySelector('td.r[data-act="rcx"]').setAttribute('data-tc', '1'); });
+  await t.click('#view td[data-tc]');
+  const h = await ev(() => (document.querySelector('#hpop:not([hidden]) .cxbox') || {}).textContent || '');
+  ok(/Tabellen bouwen/.test(h) && !/tabellen ·/.test(h), 'celuitleg noemt het scherm · ' + h.slice(0, 80));
+  await p.keyboard.press('Escape');
+  for (const id of ['vb-wv', 'vb-bs', 'vb-cf']) {
+    await pick(t, id);
+    const n = await ev(() => document.querySelectorAll('#view table.tb td[data-cx="gen"]').length);
+    ok(n === 0, `${id}: geen algemene celuitleg met de bekeken versies (${n} cellen)`);
+  }
+};
+// fixkpi: een verschil met één ontbrekende kant is –, zoals op het scherm Per schip
+SECTIONS.fixkpi = async t => {
+  const { ev, ok } = t;
+  const r = await ev(() => {
+    const TB = APP.TB, d = TB.examples().find(x => x.id === 'vb-wv'), miss = [];
+    for (const v of BT.VES) {
+      d.filter = v.id; d.kolommen = [{ id: 'a', ver: 'FC', per: 'Q2' }, { id: 'b', ver: 'BU', per: 'Q2' }]; d.verschillen = [{ id: 'x', a: 'a', b: 'b', soort: 'd' }];
+      d.regels = [{ bron: 'kpi', k: 'hire', stijl: 'n' }, { bron: 'pl', k: 'tr', stijl: 'n' }];
+      const g = TB.resolve(TB.norm(d));
+      g.body.forEach(b => { const num = b.cells.filter((c, j) => g.cols[j].kind === 'num').map(c => c.t), dv = b.cells.filter((c, j) => g.cols[j].kind === 'var').map(c => c.t); if (num.includes('–')) miss.push([v.naam, b.cells[0].t, ...num, ...dv]); });
+      if (miss.length >= 2) break;
+    }
+    return miss;
+  });
+  ok(r.length > 0 && r.every(x => x[x.length - 1] === '–'), 'verschil met één ontbrekende kant is – · ' + JSON.stringify(r).slice(0, 200));
+};
+// fixbreed: kolombreedtes op de slide houden ruimte voor de vaste celmarge van PowerPoint (2 × 0,06 inch), gemeten met Selawik/Carlito
+SECTIONS.fixbreed = async t => {
+  const { ev, ok } = t;
+  await t.go('tabellen');
+  const r = await ev(async () => {
+    const TB = APP.TB, g = TB.resolve(TB.get('vb-wv')), bad = [];
+    for (const box of [[0.5, 1.75, 7.75, 4.95], [0.5, 1.75, 12.33, 4.95]]) {
+      const f = TB.fit(g, box);
+      await document.fonts.load(`${f.pt}pt Selawik`); await document.fonts.load(`${f.pt}pt Carlito`);
+      const sp = document.createElement('span'); sp.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-variant-numeric:tabular-nums'; document.body.appendChild(sp);
+      g.cols.forEach((c, j) => {
+        if (c.kind !== 'num' && c.kind !== 'var' && c.kind !== 'lab') return;
+        sp.style.font = `${f.pt}pt ${c.kind === 'lab' ? 'Carlito' : 'Selawik'}`;
+        let need = 0;
+        g.body.forEach(b => { if (b.st === 'sep' || !b.cells[j]) return; sp.style.fontWeight = b.b || b.st === 'sub' || b.st === 'total' ? '700' : '400'; sp.textContent = b.cells[j].t; need = Math.max(need, sp.getBoundingClientRect().width * 0.75); });
+        const room = f.colW[j] * 72 - 0.12 * 72;
+        if (room < need) bad.push(`${box[2]}in ${f.pt}pt kolom ${j}: ${room.toFixed(1)} < ${need.toFixed(1)}`);
+      });
+      sp.remove();
+    }
+    return bad;
+  });
+  ok(!r.length, 'elke cijfer- en labelkolom past met de celmarge · ' + r.slice(0, 4).join(' | '));
+};
+// fixlimiet: bij 40 kolommen geeft "Lege kolom ervoor" een melding en gaat er geen kolom verloren
+SECTIONS.fixlimiet = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await pick(t, 'vb-cf', d => { d.verschillen = []; while (d.kolommen.length + d.verschillen.length < 40) d.kolommen.push({ id: 'z' + d.kolommen.length, ver: 'FC', per: 'FY', boven: null, label: null, groep: null }); });
+  const n0 = await ev(() => APP.TB.get('vb-cf').kolommen.filter(k => !k.leeg).length);
+  await ev(() => { APP.S.tb.sel = { k: 'col', i: 5 }; APP.render(true); }); await p.waitForTimeout(200);
+  await p.click('#view .tb-set input[data-f="gap"]'); await p.waitForTimeout(250);
+  const r = await ev(() => ({ n: APP.TB.get('vb-cf').kolommen.filter(k => !k.leeg).length, toast: (document.querySelector('#toast, .toast') || {}).textContent || '' }));
+  ok(r.n === n0 && /40 kolommen/.test(r.toast), `geen kolom kwijt bij de limiet (${n0} → ${r.n}) · melding: ${r.toast}`);
+};
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {

@@ -91,9 +91,7 @@
   }
   function diff(row, a, b, soort) {
     if (soort === 'dp') return a == null || b == null || !b || (row.bron === 'kpi' && R.MM(row.k).pct) ? null : ((a - b) / Math.abs(b)) * 100;
-    if (a == null && b == null) return null;
-    if (row.bron === 'bs' || row.bron === 'cf') return a == null || b == null ? null : a - b;
-    return (a || 0) - (b || 0); // zoals de rapportschermen: een schip dat in één versie niet vaart telt daar als 0
+    return a == null || b == null ? null : a - b; // zoals Per schip: ontbreekt één kant (schip vaart niet in die versie), dan –
   }
 
   /* ---------- objecten bij "per object" ---------- */
@@ -105,6 +103,15 @@
       return ids.map(id => ({ f: 'cc:' + id, l: B.ccName(id) }));
     }
     return [];
+  }
+
+  const OBJL = () => ({ v: L('per schip', 'by vessel'), biz: L('per business', 'by business'), cc: L('per kostenplaats', 'by cost centre') });
+  const objName = r => `${R.MM(r.m).l} · ${OBJL()[r.soort] || ''}`;
+  // Reden bij een regel "per object": geen objecten binnen het filter, of de maat bestaat niet op dat niveau
+  function whyObj(r, f) {
+    const os = objects(r.soort, f);
+    if (!os.length) return ({ v: L('Geen schepen binnen dit filter', 'No vessels within this filter'), biz: L('Geen businesses binnen dit filter', 'No businesses within this filter'), cc: L('Geen kostenplaatsen binnen dit filter', 'No cost centres within this filter') })[r.soort] || L('Niets binnen dit filter', 'Nothing within this filter');
+    return whyNot({ bron: R.KPIM[r.m] ? 'kpi' : 'pl', k: r.m }, os[0].f);
   }
 
   /* ---------- kopteksten ---------- */
@@ -169,7 +176,12 @@
   function rowsOf(def) {
     const out = [];
     def.regels.forEach((r, ri) => {
-      if (r.bron === 'obj') { objects(r.soort, def.filter).forEach(o => out.push({ bron: R.KPIM[r.m] ? 'kpi' : 'pl', k: r.m, f: o.f, label: o.l, stijl: r.stijl, vet: r.vet, ri })); return; }
+      if (r.bron === 'obj') {
+        const os = objects(r.soort, def.filter), bron = R.KPIM[r.m] ? 'kpi' : 'pl';
+        if (!os.length) { out.push({ bron, k: r.m, f: def.filter, label: objName(r), stijl: r.stijl, vet: r.vet, ri, leegObj: true }); return; }
+        os.forEach(o => out.push({ bron, k: r.m, f: o.f, label: o.l, stijl: r.stijl, vet: r.vet, ri }));
+        return;
+      }
       out.push({ ...r, f: def.filter, ri });
     });
     return out;
@@ -194,7 +206,7 @@
       const vlabels = vars.map(x => val(x.label, x.ca && x.cb ? `${x.ca.label} vs ${x.cb.label}${x.soort === 'dp' ? ' %' : ''}` : (x.soort === 'dp' ? 'Δ %' : 'Δ')));
       const out = rows.map(r => {
         if (!r.bron) return { st: r.stijl, label: r.stijl === 'kop' ? r.label || '' : '', v: [], d: [], ri: r.ri };
-        const vs = cols.map(c => (c.vid ? value(r, c.src, r.f) : null));
+        const vs = cols.map(c => (c.vid && !r.leegObj ? value(r, c.src, r.f) : null));
         const cx = cols.map((c, i) => (vs[i] == null ? '' : cxOf(r, c)));
         const d = vars.map(x => (x.ca && x.cb ? diff(r, vs[cols.indexOf(x.ca)], vs[cols.indexOf(x.cb)], x.soort) : null));
         const dcx = vars.map((x, j) => (d[j] == null || !x.ca || !x.cb ? '' : dcxOf(r, x)));
@@ -342,7 +354,7 @@
   }
 
   /* ---------- Kopiëren voor Excel ---------- */
-  const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ');
+  const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').replace(/\u2212/g, '-'); // gewoon minteken: Excel leest het als getal (zoals de Verkenner)
   function tsv(g) {
     const lines = g.head.map(r => { const out = []; r.forEach(c => { if (c.kind === 'gap') return; out.push(clean(c.t)); for (let k = 1; k < (c.span || 1); k++) out.push(''); }); return out.join('\t'); });
     g.body.forEach(r => lines.push(r.cells.filter((c, j) => g.cols[j].kind !== 'gap').map(c => clean(c.t)).join('\t')));
@@ -389,7 +401,7 @@
       </div></aside>`;
   }
   const fld = (l, inner, note) => H`<label class="fld">${l}${inner}${note ? H`<span class="note">${note}</span>` : ''}</label>`;
-  const txtIn = (f, v, ph, max = 60) => H`<input type="text" data-chg="tbSet" data-f="${f}" value="${v == null ? '' : v}" placeholder="${ph}" maxlength="${max}" autocomplete="off">`;
+  const txtIn = (f, v, ph, max = 60) => H`<input type="text" data-chg="tbSet" data-inp="tbTyp" data-f="${f}" value="${v == null ? '' : v}" placeholder="${ph}" maxlength="${max}" autocomplete="off">`;
   const moveB = (vert, k) => H`<div class="tb-mv">${vert
     ? H`<button type="button" class="btn sm" data-act="tbMove" data-d="-1" aria-label="${L('Omhoog', 'Up')}">↑</button><button type="button" class="btn sm" data-act="tbMove" data-d="1" aria-label="${L('Omlaag', 'Down')}">↓</button>`
     : H`<button type="button" class="btn sm" data-act="tbMove" data-d="-1" aria-label="${L('Naar links', 'Left')}">←</button><button type="button" class="btn sm" data-act="tbMove" data-d="1" aria-label="${L('Naar rechts', 'Right')}">→</button>`}<button type="button" class="btn sm" data-act="tbRem" aria-label="${L('Verwijderen', 'Remove')} ${k}">× ${L('Verwijderen', 'Remove')}</button><button type="button" class="btn sm" data-act="tbSel" data-s="" data-i="">${L('Klaar', 'Done')}</button></div>`;
@@ -428,8 +440,8 @@
         ${fld(L('Label', 'Label'), txtIn('vlabel', x.label, L('automatisch', 'automatic')))}
         ${moveB(false, L('verschil', 'variance'))}`;
     }
-    const r = d.regels[s.i], val0 = !!r.bron, why = r.bron && r.bron !== 'obj' ? whyNot(r, d.filter) : null;
-    const nm = r.bron === 'obj' ? `${R.MM(r.m).l} · ${({ v: L('per schip', 'by vessel'), biz: L('per business', 'by business'), cc: L('per kostenplaats', 'by cost centre') })[r.soort]}` : r.bron ? lineName(r.bron, r.k) : ({ sep: L('Scheidingslijn', 'Separator line'), blank: L('Lege regel', 'Blank row'), kop: L('Kopregel', 'Heading') })[r.stijl];
+    const r = d.regels[s.i], val0 = !!r.bron, why = r.bron === 'obj' ? whyObj(r, d.filter) : r.bron ? whyNot(r, d.filter) : null;
+    const nm = r.bron === 'obj' ? objName(r) : r.bron ? lineName(r.bron, r.k) : ({ sep: L('Scheidingslijn', 'Separator line'), blank: L('Lege regel', 'Blank row'), kop: L('Kopregel', 'Heading') })[r.stijl];
     return H`<h2>${L('Regel', 'Row')}: ${nm}</h2>${why ? H`<p class="tb-warn">${why}. ${L('De regel toont –.', 'The row shows –.')}</p>` : ''}
       ${r.bron === 'obj' ? H`<p class="note">${L(`Eén regel per object binnen het filter (${R.fname(d.filter)}).`, `One row per object within the filter (${R.fname(d.filter)}).`)}</p>` : ''}
       ${r.stijl === 'kop' && !val0 ? fld(L('Tekst', 'Text'), txtIn('label', r.label, L('Kopregel', 'Heading'))) : ''}
@@ -460,12 +472,47 @@
     after() {
       $$('#view details.tb-pg').forEach(el => el.addEventListener('toggle', () => { S.tb.grp[el.dataset.g] = el.open ? 1 : 0; }));
       if (S.tb.focus) { const el = A.$(S.tb.focus); S.tb.focus = null; if (el) el.focus({ preventScroll: true }); }
+      keepScroll();
       dnd(A.$('#view .tbp'));
     }
   };
   const $$ = A.$$;
   const toast = A.toast;
   const store = d => { put(d); A.render(true); };
+  // De tabel scrolt horizontaal binnen de kaart: de stand blijft bij opnieuw tekenen, en een gekozen kop of regel komt in beeld
+  function keepScroll() {
+    const w = A.$('#view .tb-wrap'); if (!w) return;
+    if (S.tb.sx && S.tb.sx.id === S.tb.cur) w.scrollLeft = S.tb.sx.x;
+    w.addEventListener('scroll', () => { S.tb.sx = { id: S.tb.cur, x: w.scrollLeft }; }, { passive: true });
+    const on = w.querySelector('[aria-pressed="true"]'), c = on && on.closest('th, td');
+    if (!c) return;
+    const wr = w.getBoundingClientRect(), r = c.getBoundingClientRect();
+    if (r.left < wr.left) w.scrollLeft -= wr.left - r.left + 8; else if (r.right > wr.right) w.scrollLeft += r.right - wr.right + 8;
+  }
+  // Tekstvelden: het model volgt het typen; alleen de tabel wordt (vertraagd) opnieuw getekend, zodat focus, Tab en de volgende klik blijven werken.
+  // Met de muis ingedrukt wacht het tekenen tot de klik voorbij is.
+  const TXTF = ['naam', 'kop0', 'kop1', 'kop2', 'verschilTitel', 'boven', 'label', 'groep', 'vlabel'];
+  let RT = 0, PDOWN = false;
+  document.addEventListener('pointerdown', () => { PDOWN = true; }, true);
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => { PDOWN = false; }, true));
+  function redrawSoon() {
+    clearTimeout(RT);
+    const go = () => {
+      if (PDOWN) { RT = setTimeout(go, 120); return; }
+      const d = curDef(), main = A.$('#view .tb-main'), wrap = main && main.querySelector('.tb-wrap');
+      if (S.route !== 'tabellen' || !d || !wrap) return;
+      const g = resolve(d), sx = wrap.scrollLeft;
+      S.tbTSV = tsv(g);
+      main.querySelectorAll('.tb-warn').forEach(x => x.remove());
+      main.insertAdjacentHTML('afterbegin', H`${g.warn.map(w => H`<p class="tb-warn">${w}</p>`)}`.s);
+      wrap.innerHTML = html(g, { edit: true, sel: selOk(d) || {} }).s;
+      wrap.scrollLeft = sx;
+      const first = wrap.querySelector('td[data-act="rcx"]'); if (first) first.tabIndex = 0;
+      const o = [...$$('#view select[data-chg="tbCur"] option')].find(x => x.value === d.id); if (o) o.textContent = d.naam;
+    };
+    RT = setTimeout(go, 250);
+  }
+  CHGH.tbTyp = el => { const d = curDef(); if (d && TXTF.includes(el.dataset.f)) { setField(d, el.dataset.f, el.value); put(d); redrawSoon(); } };
   const full = (d, kind) => (kind === 'row' ? d.regels.length >= LIM.row : d.kolommen.length + d.verschillen.length >= LIM.col);
   const fullMsg = kind => (kind === 'row' ? L('Maximaal 80 regels per tabel', 'At most 80 rows per table') : L('Maximaal 40 kolommen per tabel', 'At most 40 columns per table'));
   // Een bouwsteen invoegen (knop +, toetsenbord en slepen gebruiken dit ene pad). at = index of null (na het gekozen onderdeel, anders achteraan)
@@ -597,9 +644,9 @@
   CHGH.tbCur = el => { if (get(el.value)) { S.tb.cur = el.value; S.tb.sel = null; save(); } A.render(true); };
   CHGH.tbPv = el => { S.tb.pv = el.value; A.render(true); };
   CHGH.tbOm = el => { S.tb.om = el.value; A.render(true); };
-  CHGH.tbSet = el => {
-    const d = curDef(); if (!d) return;
-    const f = el.dataset.f, v = el.type === 'checkbox' ? el.checked : el.value, s = selOk(d), txt = String(v).trim() === '' ? null : String(v).slice(0, 60);
+  // Eén veld van de instellingen toepassen op de definitie; false = niets veranderd (melding gegeven)
+  function setField(d, f, v) {
+    const s = selOk(d), txt = String(v).trim() === '' ? null : String(v).slice(0, 60);
     if (!s) {
       if (f === 'naam') { if (txt) d.naam = txt; }
       else if (/^kop[012]$/.test(f)) d.kop[+f[3]] = txt;
@@ -610,7 +657,7 @@
       const k = d.kolommen[s.i];
       if (f === 'gap') {
         const has = s.i > 0 && d.kolommen[s.i - 1].leeg;
-        if (v && !has) { d.kolommen.splice(s.i, 0, { id: cid(), leeg: true }); S.tb.sel = { k: 'col', i: s.i + 1 }; }
+        if (v && !has) { if (full(d, 'col')) { toast(fullMsg('col')); return false; } d.kolommen.splice(s.i, 0, { id: cid(), leeg: true }); S.tb.sel = { k: 'col', i: s.i + 1 }; }
         if (!v && has) { d.kolommen.splice(s.i - 1, 1); S.tb.sel = { k: 'col', i: s.i - 1 }; }
       } else if (f === 'ver') k.ver = v; else if (f === 'per') k.per = PERS.includes(v) ? v : 'FY';
       else if (['boven', 'label', 'groep'].includes(f)) k[f] = txt;
@@ -621,6 +668,13 @@
       const r = d.regels[s.i];
       if (f === 'label') r.label = r.bron ? txt : txt || ''; else if (f === 'stijl') r.stijl = STYLES.includes(v) ? v : 'n'; else if (f === 'vet') r.vet = !!v;
     }
+    return true;
+  }
+  CHGH.tbSet = el => {
+    const d = curDef(); if (!d) return;
+    const f = el.dataset.f, v = el.type === 'checkbox' ? el.checked : el.value;
+    if (TXTF.includes(f)) { setField(d, f, v); put(d); redrawSoon(); return; } // bij het verlaten van het veld: niet alles opnieuw tekenen (klik en Tab blijven werken)
+    if (setField(d, f, v) === false) { A.render(true); return; }
     S.tb.focus = `#view .tb-set [data-f="${f}"]`;
     store(d);
   };
@@ -628,29 +682,36 @@
 
   /* ---------- slide: maten en PowerPoint-tabel ---------- */
   // Startmaten bij 9 pt (spec §8): label 110 pt, cijfer 40 pt, lege kolom 8 pt, tekstkolom 200 pt. Een kolom groeit mee met de langste tekst
-  // (geschat: Calibri ~0,5 em, Segoe UI-cijfers ~0,55 em per teken, plus de celmarge), tot een plafond. Daarna kleiner, tot 6 pt.
-  const NAT = { lab: 110, gap: 8, num: 40, var: 40, txt: 200 }, CAP = { lab: 230, num: 80, var: 80, txt: 260 }, PAD = 9;
-  const tw = (s, pt, num) => String(s == null ? '' : s).length * pt * (num ? 0.55 : 0.5);
+  // (geschat per teken, Calibri voor tekst en Segoe UI voor cijfers, 3 % speling) plus de vaste celmarge van PowerPoint (2 × 0,06 inch),
+  // tot een plafond. Past het niet, dan kleiner, tot 6 pt.
+  const NAT = { lab: 110, gap: 8, num: 40, var: 40, txt: 200 }, CAP = { lab: 230, num: 80, var: 80, txt: 260 }, MARG = 0.12 * 72, SLACK = 1.03;
+  const EM = { num: { d: 0.56, p: 0.28, m: 0.6, pc: 0.85, sp: 0.28, u: 0.62, l: 0.52, o: 0.56 }, txt: { d: 0.51, p: 0.27, m: 0.5, pc: 0.72, sp: 0.23, u: 0.6, l: 0.46, o: 0.5 } };
+  const chOf = ch => (/\d/.test(ch) ? 'd' : /[.,:;'’()]/.test(ch) ? 'p' : /[−\-–]/.test(ch) ? 'm' : ch === '%' ? 'pc' : ch === ' ' ? 'sp' : /\p{Lu}/u.test(ch) ? 'u' : /\p{Ll}/u.test(ch) ? 'l' : 'o');
+  const tw = (s, pt, num, bold) => { const t = EM[num ? 'num' : 'txt']; let e = 0; for (const ch of String(s == null ? '' : s)) e += t[chOf(ch)]; return e * pt * (bold ? 1.06 : 1); };
   const rowHOf = pt => (pt * 1.22 + 1.2) / 72, sepHOf = pt => (pt * 0.6) / 72;
+  const boldRow = r => !!(r.b || r.st === 'sub' || r.st === 'total' || r.st === 'kop');
+  // Per kolom de tekstbreedte bij 9 pt, zonder marge (0 voor lege kolommen en tekstkolommen)
   function natural(g) {
     return g.cols.map((c, j) => {
-      if (c.kind === 'gap' || c.kind === 'txt') return NAT[c.kind];
+      if (c.kind === 'gap' || c.kind === 'txt') return 0;
       let need = 0;
-      g.body.forEach(r => { if (r.st !== 'sep' && r.cells[j]) need = Math.max(need, tw(r.cells[j].t, 9, c.kind !== 'lab') + PAD); });
-      g.head.forEach(row => { let x = 0; row.forEach(h => { const sp = h.span || 1; if (x === j && sp === 1) need = Math.max(need, tw(h.t, h.kind === 'title' ? 10.5 : 9, false) + PAD); x += sp; }); });
-      return Math.min(CAP[c.kind], Math.max(NAT[c.kind], need));
+      g.body.forEach(r => { if (r.st !== 'sep' && r.cells[j]) need = Math.max(need, tw(r.cells[j].t, 9, c.kind !== 'lab', boldRow(r))); });
+      g.head.forEach(row => { let x = 0; row.forEach(h => { const sp = h.span || 1; if (x === j && sp === 1) need = Math.max(need, tw(h.t, h.kind === 'title' ? 10.5 : 9, false, h.kind === 'title' || h.b)); x += sp; }); });
+      return need;
     });
   }
+  const colWOf = (c, need, pt) => (c.kind === 'gap' || c.kind === 'txt' ? (NAT[c.kind] * pt) / 9 : Math.min((CAP[c.kind] * pt) / 9 + MARG, Math.max((NAT[c.kind] * pt) / 9, ((need * pt) / 9) * SLACK + MARG)));
   // grid + vak [x, y, w, h] in inch → { pt, rowH, colW (inch), heights (inch per rij: kop, dan regels), over: { rows, cols }, n: { rows, cols, maxRows } }
   // Een tekstkolom (toelichting) krijgt de rest van de vakbreedte; een regel met lange tekst wordt hoger (geschat aantal tekstregels).
   function fit(g, box) {
-    const nat = natural(g), wNat = nat.reduce((a, x) => a + x, 0), tx = g.cols.map((c, j) => (c.kind === 'txt' ? j : -1)).filter(j => j >= 0);
-    const widths = pt => { const w = nat.map(x => (x * pt) / 9), rest = box[2] * 72 - w.reduce((a, x) => a + x, 0); if (tx.length && rest > 0) tx.forEach(j => { w[j] += rest / tx.length; }); return w; };
-    const rowsH = pt => { const w = widths(pt); return g.body.map(r => { if (r.st === 'sep') return sepHOf(pt); const ln = Math.max(1, ...tx.map(j => Math.ceil(tw(r.cells[j].t, pt, false) / Math.max(10, w[j] - (PAD * pt) / 9)))); return (ln * pt * 1.22 + 1.2) / 72; }); };
+    const need = natural(g), tx = g.cols.map((c, j) => (c.kind === 'txt' ? j : -1)).filter(j => j >= 0);
+    const base = pt => g.cols.map((c, j) => colWOf(c, need[j], pt)), wSum = pt => base(pt).reduce((a, x) => a + x, 0);
+    const widths = pt => { const w = base(pt), rest = box[2] * 72 - w.reduce((a, x) => a + x, 0); if (tx.length && rest > 0) tx.forEach(j => { w[j] += rest / tx.length; }); return w; };
+    const rowsH = pt => { const w = widths(pt); return g.body.map(r => { if (r.st === 'sep') return sepHOf(pt); const ln = Math.max(1, ...tx.map(j => Math.ceil(tw(r.cells[j].t, pt, false) / Math.max(10, w[j] - MARG)))); return (ln * pt * 1.22 + 1.2) / 72; }); };
     const hOf = pt => g.head.length * rowHOf(pt) + rowsH(pt).reduce((a, x) => a + x, 0);
     let pt = 9;
-    for (let p = 9; p >= 6; p -= 0.5) { pt = p; if ((wNat * p) / 9 / 72 <= box[2] + 1e-9 && hOf(p) <= box[3] + 1e-9) break; }
-    const over = { rows: hOf(pt) > box[3] + 1e-9, cols: (wNat * pt) / 9 / 72 > box[2] + 1e-9 };
+    for (let p = 9; p >= 6; p -= 0.5) { pt = p; if (wSum(p) / 72 <= box[2] + 1e-9 && hOf(p) <= box[3] + 1e-9) break; }
+    const over = { rows: hOf(pt) > box[3] + 1e-9, cols: wSum(pt) / 72 > box[2] + 1e-9 };
     const heights = [...g.head.map(() => rowHOf(pt)), ...rowsH(pt)];
     const maxRows = Math.max(0, Math.floor((box[3] - g.head.length * rowHOf(6)) / rowHOf(6)));
     return { pt, rowH: rowHOf(pt), colW: widths(pt).map(w => w / 72), heights, over, n: { rows: g.body.length, cols: g.cols.filter(c => c.kind !== 'lab' && c.kind !== 'gap').length, maxRows } };
