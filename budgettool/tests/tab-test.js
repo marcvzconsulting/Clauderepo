@@ -335,6 +335,36 @@ SECTIONS.slidesstijl = async t => {
   });
   ok(r.got === r.want, `W&V-slide: EBITDA kolom 1 = mv() in k USD · ${r.got} / ${r.want}`);
 };
+// uitleg: celuitleg op een eigen tabel, i-knop bij de kop, release notes 5.6 en de nieuwe begrippen
+SECTIONS.uitleg = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await ev(() => { APP.S.tb.cur = 'vb-wv'; APP.render(true); }); await p.waitForTimeout(250);
+  const cell = await ev(() => {
+    const tr = [...document.querySelectorAll('#view table.tb tbody tr')].find(x => (x.querySelector('td.l') || {}).textContent === 'EBITDA');
+    const td = tr && tr.querySelector('td.r[data-act="rcx"]');
+    if (td) td.setAttribute('data-testcell', '1');
+    return !!td;
+  });
+  ok(cell, 'EBITDA-cel in de eigen tabel is klikbaar voor de celuitleg');
+  if (cell) {
+    await t.click('#view td[data-testcell]');
+    const box = await ev(() => { const x = document.querySelector('#hpop:not([hidden]) .cxbox'); return x ? document.querySelector('#hpop').textContent : ''; });
+    const vn = await ev(() => BT.vn(APP.TB.verOf(APP.TB.get('vb-wv').kolommen[0].ver)));
+    ok(/EBITDA/.test(box) && box.includes(vn), `celuitleg noemt EBITDA en de versie (${vn}) · ${box.slice(0, 120)}`);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  }
+  await t.click('#view h1 button[data-act="info"][data-k="tabellen"]');
+  const info = await ev(() => { const x = document.querySelector('#hpop:not([hidden])'); return x ? x.textContent : ''; });
+  ok(/Tabellen bouwen/.test(info) && /Lege kolom/.test(info), 'i-knop: uitleg over Tabellen bouwen met begrippen · ' + info.slice(0, 120));
+  await p.keyboard.press('Escape');
+  await t.go('release');
+  const rl = await ev(() => ({ h1: document.querySelector('#view h1').textContent.trim(), v: [...new Set([...document.querySelectorAll('table.relt td .note')].map(x => x.textContent.trim()))].slice(0, 3).join() }));
+  ok(rl.h1 === 'Versie 5.6 van 22 april 2027: 2 wijzigingen, alle getest en gecontroleerd' && rl.v === 'versie 5.6,versie 5.5,versie 5.4', `release notes: ${rl.h1} (${rl.v})`);
+  await t.go('begrippen');
+  const g = await ev(() => ['lege-kolom', 'regelstijl', 'verschilblok'].map(k => { const x = document.querySelector('#g-' + k + ' dt'); return x ? x.textContent.trim() : '–'; }));
+  ok(g[0] === 'Lege kolom' && g[1] !== '–' && g[2] !== '–', 'begrippen: ' + g.join(', '));
+};
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {
