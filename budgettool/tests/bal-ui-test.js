@@ -1,7 +1,7 @@
 // Test v5.5: scherm Balans & kasstroom (#bal) en de aansluitingen in app.js. Elke sectie op een verse pagina.
 // Gebruik: node bal-ui-test.js [sectie ...]
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
+const fontroute = require('./lib/fontroute'), P = require('./lib/paths'), serve = require('./lib/serve');
 
 const SECTIONS = {
   // invoer kaart 2, logboek, ongedaan maken, vergrendelde actualmaand
@@ -193,7 +193,7 @@ const SECTIONS = {
     ok(await ev(() => /eindbalans/i.test(document.querySelector('#view').textContent) && !!document.querySelector('#view [data-bx="bs:cash:y"]') && !document.querySelector('#view input.c')), 'Actual 2026: alleen de eindbalans');
     await ev(() => { APP.S.ver = 'BU'; APP.S.cmp = 'FC'; APP.render(); });
     ok(await ev(() => !document.querySelector('#view input.c') && !!document.querySelector('#view [data-bx="cf:net:y"]')), 'Budget (definitief): alleen lezen, wel overzichten');
-    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
+    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.reload(); await t.p.waitForTimeout(400);
     ok(await ev(() => /Balance sheet & cash flow/.test(document.querySelector('#view h1').textContent) && /Cash at bank/.test(document.querySelector('#view').textContent)), 'Engels: Balance sheet & cash flow, regelnamen Engels');
   },
   // Afschrijvingen & activa: kaart wordt link, keuze balansregel, stoptekst bij verkoop
@@ -212,15 +212,15 @@ const SECTIONS = {
 };
 
 (async () => {
-  const want = process.argv.slice(2), b = await chromium.launch();
+  const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve(); // via http: de opslag overleeft herladen (lib/serve.js)
   let fail = 0;
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx);
-    await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|t55')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
+    await ctx.addInitScript(() => { try { /* window.name overleeft herladen, sessionStorage niet altijd */ if (!String(window.name).includes('|t55')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-    await p.goto(P.url('#bal')); await p.waitForTimeout(400);
+    await p.goto(srv.url('#bal')); await p.waitForTimeout(400);
     const t = {
       p,
       ok: (c, l) => res.push([!!c, l]),
@@ -237,5 +237,5 @@ const SECTIONS = {
   }
   console.log(fail ? `${fail} FOUT` : 'ALLES OK');
   process.exitCode = fail ? 1 : 0;
-  await b.close();
+  await b.close(); await srv.close();
 })();

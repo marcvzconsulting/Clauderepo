@@ -43,7 +43,7 @@ Bij elk script hoort een gelijknamig `.css`-bestand, plus de algemene `app.css`.
 
 ## Tests
 
-De tests staan in `tests/`. Ze gebruiken Playwright met Chromium, en openen `app/index.html` rechtstreeks (`file://`). De CDN-bestanden (lettertypen, ExcelJS, PptxGenJS) komen uit `tests/node_modules`, zodat de tests zonder jsDelivr draaien.
+De tests staan in `tests/`. Ze gebruiken Playwright met Chromium, en openen `app/index.html` rechtstreeks (`file://`). Tests die de pagina herladen en de opslag controleren (`v6-interact`, `flow`, `invoer-flow`, `bal-ui-test`, `bal-snap-test`, `bal-xls-pres-test`) serveren de app via een kleine http-server (`tests/lib/serve.js`): op `file://` gaf Chromium onder CPU-druk de localStorage van de vorige pagina bij herladen soms niet door (na herladen 0 sleutels; in een proef 13 van 36 keer, via http 0 van 72). De CDN-bestanden (lettertypen, ExcelJS, PptxGenJS) komen uit `tests/node_modules`, zodat de tests zonder jsDelivr draaien.
 
 ```bash
 cd budgettool/tests

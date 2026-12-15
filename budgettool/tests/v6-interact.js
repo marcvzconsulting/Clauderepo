@@ -1,16 +1,16 @@
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute');
+const fontroute = require('./lib/fontroute'), serve = require('./lib/serve');
 (async () => {
-  const dir = require('./lib/paths').APP, out = require('./lib/paths').out('shots');
-  const browser = await chromium.launch();
+  const out = require('./lib/paths').out('shots');
+  const browser = await chromium.launch(), srv = await serve(); // via http: de opslag moet het herladen aan het eind overleven (lib/serve.js)
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx); await fontroute.segoe(ctx);
-  await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|x')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|x'; } } catch (e) {} });
+  await ctx.addInitScript(() => { try { /* window.name overleeft herladen, sessionStorage niet altijd */ if (!String(window.name).includes('|x')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|x'; } } catch (e) {} });
   const page = await ctx.newPage();
   const errs = [], fail = [];
   const ok = (c, m) => { if (!c) fail.push(m); console.log((c ? 'ok   ' : 'FOUT ') + m); };
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', e => errs.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' ')));
-  await page.goto('file://' + dir + '/index.html#schepen'); await page.waitForTimeout(400);
+  await page.goto(srv.url('#schepen')); await page.waitForTimeout(400);
   ok(await page.$('.vtiles') && (await page.$$('.vtile')).length === 4, 'overzicht Tankers: 4 tegels');
   await page.click('[data-act="biz"][data-v="CTV"]'); await page.waitForTimeout(200);
   ok((await page.$$('.vtile')).length === 30, 'Crew Transfer: 30 tegels');
@@ -112,8 +112,9 @@ const fontroute = require('./lib/fontroute');
   await page.evaluate(() => { APP.I.set('nl'); APP.render(); }); await page.waitForTimeout(200);
   ok((await page.textContent('#view .gt')).includes('Calendar days') && (await page.textContent('#view .gt')).includes('Charter hire'), 'Nederlands: templatenamen blijven Engels');
   // opslag
-  await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
+  await page.reload(); await page.waitForTimeout(400);
   ok(await page.evaluate(() => APP.B.data.FC.v['6417'].UNEMP[7]) === 0, 'opgeslagen na herladen');
   console.log('fouten:', errs.length ? errs.join('\n') : 'geen', '| mislukt:', fail.length);
-  await browser.close();
+  process.exitCode = fail.length ? 1 : 0;
+  await browser.close(); await srv.close();
 })();
