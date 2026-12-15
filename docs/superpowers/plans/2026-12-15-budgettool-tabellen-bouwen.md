@@ -102,7 +102,7 @@ grid = { hr, unit, cols: [ { kind: 'lab'|'gap'|'num'|'txt'|'var', i? } ],      /
 
 ---
 
-### Taak 1: Tabelmodel, waarden en grid (`tabellen.js`, zonder scherm)
+### Task 1: Tabelmodel, waarden en grid (`tabellen.js`, zonder scherm)
 
 **Files:**
 - Create: `budgettool/app/tabellen.js`, `budgettool/app/tabellen.css` (leeg begin)
@@ -187,7 +187,7 @@ ok(h.grp.t === '2027' && h.grp.span === 2 && h.vt.span === 1 && h.k2.it && h.g2.
 - [ ] **Stap 4: Draai de test en zie hem slagen.** Run: `node tab-test.js waarden filter`. Expected: alle regels `OK`, `ALLES OK`, geen consolefouten.
 - [ ] **Stap 5: Commit.** `git add budgettool/app/tabellen.js budgettool/app/tabellen.css budgettool/app/index.html budgettool/app/rapport.js budgettool/tests/tab-test.js && git commit -m "tabellen: model, waarden en grid voor eigen rapporttabellen"`
 
-### Taak 2: Huisstijl-HTML en CSS
+### Task 2: Huisstijl-HTML en CSS
 
 **Files:**
 - Modify: `budgettool/app/tabellen.js` (`html`), `budgettool/app/tabellen.css`
@@ -233,7 +233,7 @@ ok(await ev(() => getComputedStyle(document.querySelector('#tbx table.tb')).back
 - [ ] **Stap 4: Draai de test en zie hem slagen.** Run: `node tab-test.js huisstijl waarden filter`. Expected: `ALLES OK`.
 - [ ] **Stap 5: Commit.** `git commit -m "tabellen: huisstijlopmaak (HTML en CSS)"` met de twee bestanden en de test.
 
-### Taak 3: Scherm "Tabellen bouwen" met knoppen, opslag en voorbeelden
+### Task 3: Scherm "Tabellen bouwen" met knoppen, opslag en voorbeelden
 
 **Files:**
 - Modify:
@@ -313,7 +313,7 @@ ok((await ev(() => APP.TB.get(APP.S.tb.cur).regels.map(r => r.k).join())) === 'n
 - [ ] **Stap 4: Draai de tests en zie ze slagen.** Run: `node tab-test.js`. Expected: `ALLES OK`.
 - [ ] **Stap 5: Commit.** `git commit -m "tabellen: scherm Tabellen bouwen met knoppen, opslag en voorbeelden"`
 
-### Taak 4: Slepen
+### Task 4: Slepen
 
 **Files:**
 - Modify: `budgettool/app/tabellen.js` (`after()` van `V.tabellen`), `tabellen.css`
@@ -350,7 +350,7 @@ ok((await ev(() => APP.TB.get(APP.S.tb.cur).regels.map(r => r.k).join())) === 'e
 - [ ] **Stap 4: Draai de tests en zie ze slagen.** Run: `node tab-test.js`. Expected: `ALLES OK`.
 - [ ] **Stap 5: Commit.** `git commit -m "tabellen: slepen van bouwstenen en herschikken in de tabel"`
 
-### Taak 5: Slidetype "Eigen tabel" en PowerPoint-tabel in huisstijl
+### Task 5: Slidetype "Eigen tabel" en PowerPoint-tabel in huisstijl
 
 **Files:**
 - Modify:
@@ -405,7 +405,7 @@ ok((await ev(() => APP.TB.get(APP.S.tb.cur).regels.map(r => r.k).join())) === 'e
 - [ ] **Stap 4: Draai de tests en zie ze slagen.** Run: `node tab-test.js && node pe-test.js && node bal-xls-pres-test.js`. Expected: `ALLES OK` / `errors: none` / `ALLES OK`.
 - [ ] **Stap 5: Commit.** `git commit -m "presentatie: slidetype Eigen tabel met PowerPoint-tabel in huisstijl"`
 
-### Taak 6: Bestaande slidetabellen in huisstijl
+### Task 6: Bestaande slidetabellen in huisstijl
 
 **Files:**
 - Modify: `budgettool/app/present.js` (types `wv`, `vloot` (tabel `util`), `balans`, `kasstroom`, `afwijkingen`; `tblHTML` en `pTable` vervallen of worden dunne wrappers rond `TB.html`/`TB.pptx`), `budgettool/tests/bal-xls-pres-test.js` (regelselector)
@@ -441,7 +441,7 @@ ok(s && s.head === 'rgb(31, 112, 193)' && !s.red && (type === 'vloot' || !s.dec)
 - [ ] **Stap 4: Draai de tests en zie ze slagen.** Run: `node tab-test.js && node bal-xls-pres-test.js && node v6-pres.js && node pe-test.js nl maand,fc,rvc && node pe-test.js en rvc`. Expected: `ALLES OK`, `fouten []`, `errors: none`.
 - [ ] **Stap 5: Commit.** `git commit -m "presentatie: bestaande slidetabellen in huisstijl (k USD, zonder kleur)"`
 
-### Taak 7: Celuitleg, hulp, release 5.6, suite en publicatie
+### Task 7: Celuitleg, hulp, release 5.6, suite en publicatie
 
 **Files:**
 - Modify:

@@ -1732,5 +1732,7 @@
 
   /* ---------- voor de presentatiemodule ---------- */
   // A.R.bridge(from, to, flt, idx) → stappen; A.R.waterfall(stappen, {noAct}) → fn(breedte) die een SVG-tekst geeft
-  A.R = { bridge, bridgeTitle, waterfall, lineChart, colTicks, mv, MM, fteOf, PLR, PLN, LEAFN, KPIM, plLines, variances, vmk, sv, vw, cmp, third, drOpen, go2, nice, hatchDef };
+  A.R = { bridge, bridgeTitle, waterfall, lineChart, colTicks, mv, MM, fteOf, PLR, PLN, LEAFN, KPIM, plLines, variances, vmk, sv, vw, cmp, third, drOpen, go2, nice, hatchDef,
+    // versie 5.6: voor Tabellen bouwen (tabellen.js)
+    PLALL, rn, cxa, ix, fname, lvlOf, fresh };
 })();
