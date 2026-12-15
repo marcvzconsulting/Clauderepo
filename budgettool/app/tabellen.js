@@ -281,5 +281,294 @@
     ];
   }
 
-  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html });
+  /* ---------- opslag: bt-tab-1 = { v: 1, tabellen, cur } (geen budgetgegevens: niet via APP.apply, geen logboek) ---------- */
+  const KEY = 'bt-tab-1', LIM = { tab: 30, col: 40, row: 80 }, STYLES = ['n', 'band', 'sub', 'tot', 'total', 'kop'];
+  const str = x => (typeof x === 'string' ? x : null);
+  const okFilter = f => f === 'all' || BIZ.some(b => b.id === f) || VES.some(v => v.id === f) || (typeof f === 'string' && ((f.startsWith('ent:') && (B.ENT || []).some(e => e.id === f.slice(4))) || (f.startsWith('cc:') && CC.some(c => c.id === f.slice(3)))));
+  // Een bewaarde definitie controleren en aanvullen; kapotte onderdelen vallen weg (null = hele tabel onbruikbaar)
+  function norm(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    const kols = (Array.isArray(d.kolommen) ? d.kolommen : []).filter(k => k && typeof k === 'object').slice(0, LIM.col).map(k => (k.leeg ? { id: String(k.id || cid()), leeg: true }
+      : { id: String(k.id || cid()), ver: typeof k.ver === 'string' && k.ver ? k.ver : '@ver', per: PERS.includes(k.per) ? k.per : 'FY', boven: str(k.boven), label: str(k.label), groep: str(k.groep) }));
+    const ref = x => (typeof x === 'number' && kols[x] ? kols[x].id : typeof x === 'string' && kols.some(k => k.id === x) ? x : null); // oude vorm: index in kolommen
+    const vars = (Array.isArray(d.verschillen) ? d.verschillen : []).filter(x => x && typeof x === 'object').slice(0, LIM.col).map(x => ({ a: ref(x.a), b: ref(x.b), soort: x.soort === 'dp' ? 'dp' : 'd', label: str(x.label) }));
+    const regels = [];
+    (Array.isArray(d.regels) ? d.regels : []).forEach(r => {
+      if (!r || typeof r !== 'object' || regels.length >= LIM.row) return;
+      if (!r.bron && (r.stijl === 'sep' || r.stijl === 'blank')) { regels.push({ stijl: r.stijl }); return; }
+      if (!r.bron && r.stijl === 'kop') { regels.push({ stijl: 'kop', label: str(r.label) || '' }); return; }
+      if (r.bron === 'obj') {
+        if (['v', 'biz', 'cc'].includes(r.soort) && (R.KPIM[r.m] || R.PLALL.some(x => x.k === r.m))) regels.push({ bron: 'obj', soort: r.soort, m: r.m, stijl: STYLES.includes(r.stijl) ? r.stijl : 'n', vet: !!r.vet });
+        return;
+      }
+      const ln = lineOf(r.bron, r.k);
+      if (!ln) return;
+      regels.push({ bron: r.bron, k: r.k, label: str(r.label), stijl: STYLES.includes(r.stijl) ? r.stijl : defaultStyle(r.bron, ln), vet: !!r.vet });
+    });
+    const kop = Array.isArray(d.kop) ? d.kop : [];
+    return { id: String(d.id || 't' + cid()), naam: (str(d.naam) || L('Tabel', 'Table')).slice(0, 60), kop: [0, 1, 2].map(i => str(kop[i])), kopRegels: d.kopRegels === 2 ? 2 : 3,
+      filter: okFilter(d.filter) ? d.filter : 'all', kolommen: kols, verschilTitel: str(d.verschilTitel), verschillen: vars, regels };
+  }
+  let DB = null;
+  function load() {
+    if (DB) return DB;
+    let x = null;
+    try { x = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { x = null; }
+    let list = x && typeof x === 'object' && x.v === 1 && Array.isArray(x.tabellen) ? x.tabellen.map(norm).filter(Boolean) : null;
+    if (list) { const seen = new Set(); list = list.filter(d => (seen.has(d.id) ? false : seen.add(d.id))).slice(0, LIM.tab); }
+    if (!list) list = examples();
+    DB = { v: 1, tabellen: list, cur: x && list.some(d => d.id === x.cur) ? x.cur : (list[0] || {}).id || null };
+    S.tb.cur = DB.cur;
+    return DB;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ v: 1, tabellen: DB.tabellen, cur: S.tb.cur })); } catch (e) { /* geen opslag: alleen deze sessie */ } }
+  const all = () => load().tabellen;
+  const get = id => all().find(d => d.id === id) || null;
+  const copy = d => JSON.parse(JSON.stringify(d));
+  function put(def) {
+    const d = norm(def);
+    if (!d) return null;
+    const L0 = all(), i = L0.findIndex(x => x.id === d.id);
+    if (i >= 0) L0[i] = d; else if (L0.length < LIM.tab) L0.push(d); else return null;
+    save();
+    return d;
+  }
+  function del(id) { const L0 = all(), i = L0.findIndex(x => x.id === id); if (i < 0) return; L0.splice(i, 1); if (S.tb.cur === id) S.tb.cur = (L0[Math.min(i, L0.length - 1)] || L0[0] || {}).id || null; save(); }
+  // Voorbeelden herstellen: de vier voorbeelden terug in hun oorspronkelijke vorm, eigen tabellen blijven staan
+  function reset() {
+    const L0 = all();
+    examples().forEach((e, j) => { const i = L0.findIndex(x => x.id === e.id); if (i >= 0) L0[i] = e; else if (L0.length < LIM.tab) L0.splice(Math.min(j, L0.length), 0, e); });
+    save();
+  }
+
+  /* ---------- Kopiëren voor Excel ---------- */
+  const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ');
+  function tsv(g) {
+    const lines = g.head.map(r => { const out = []; r.forEach(c => { if (c.kind === 'gap') return; out.push(clean(c.t)); for (let k = 1; k < (c.span || 1); k++) out.push(''); }); return out.join('\t'); });
+    g.body.forEach(r => lines.push(r.cells.filter((c, j) => g.cols[j].kind !== 'gap').map(c => clean(c.t)).join('\t')));
+    return lines.join('\n');
+  }
+
+  /* ---------- scherm Tabellen bouwen ---------- */
+  S.tb = Object.assign({ cur: null, sel: null, pv: '@ver', pal: false, om: 'rate', grp: { col: 1, pl: 1, fmt: 1 } }, S.tb || {});
+  const { H, raw, ACT, CHGH, V } = A;
+  const curDef = () => { load(); let d = get(S.tb.cur); if (!d && all().length) { S.tb.cur = all()[0].id; d = all()[0]; } return d; };
+  const selOk = d => { const s = S.tb.sel; if (!s || !d) return null; if (s.k === 'col' && d.kolommen[s.i] && !d.kolommen[s.i].leeg) return s; if (s.k === 'var' && d.verschillen[s.i]) return s; if (s.k === 'row' && d.regels[s.i]) return s; return null; };
+  const PERL = () => [['Q1', 'Q1'], ['Q2', 'Q2'], ['Q3', 'Q3'], ['Q4', 'Q4'], ['FY', L('FY (jaar)', 'FY (year)')], ['YTD', L(`YTD (jan t/m ${B.MND[B.LAST]})`, `YTD (Jan to ${B.MND[B.LAST]})`)], ['REST', L('Rest van het jaar', 'Rest of the year')], ...M12.map(m => ['m' + m, A.MLONG[I().lang][m]])];
+  const I = () => A.I;
+  const verOpts = cur => [['@ver', L('Bekeken versie (bovenaan)', 'Version viewed (at the top)')], ['@cmp', L('Vergelijking (bovenaan)', 'Comparison (at the top)')], ...B.VERS.map(v => [v.id, v.naam]), ...(cur && !['@ver', '@cmp'].includes(cur) && !B.ver(cur) ? [[cur, L('(bestaat niet meer)', '(no longer exists)')]] : [])];
+  const opt = (v, l, cur) => H`<option value="${v}"${String(v) === String(cur) ? raw(' selected') : ''}>${l}</option>`;
+  const fltOpts = cur => H`${opt('all', L('Groep', 'Group'), cur)}<optgroup label="Business">${BIZ.map(b => opt(b.id, b.naam, cur))}</optgroup><optgroup label="${L('Schip', 'Vessel')}">${VES.map(v => opt(v.id, v.naam, cur))}</optgroup><optgroup label="${L('Entiteit', 'Entity')}">${(B.ENT || []).map(e => opt('ent:' + e.id, B.entName(e.id), cur))}</optgroup><optgroup label="${L('Kostenplaats', 'Cost centre')}">${CC.map(c => opt('cc:' + c.id, B.ccName(c.id), cur))}</optgroup>`;
+  const STYN = () => ({ n: L('Gewoon', 'Normal'), band: L('Band (grijs)', 'Band (grey)'), sub: L('Subtotaal (lichtblauw, vet)', 'Subtotal (light blue, bold)'), tot: L('Totaal (blauw)', 'Total (blue)'), total: L('Totaal met lijnen', 'Total with lines'), kop: L('Kopregel (alleen tekst)', 'Heading (text only)') });
+  // Een bouwsteen: sleepbaar, met + voor knop en toetsenbord
+  const tile = (kind, spec, label, extra = {}, inner = '') => H`<div class="tb-tile${extra.cls ? ' ' + extra.cls : ''}" draggable="true" data-kind="${kind}" data-spec="${JSON.stringify(spec)}"${extra.k ? raw(` data-k="${A.esc(extra.k)}"`) : ''}${extra.per ? raw(` data-per="${A.esc(extra.per)}"`) : ''}${extra.soort ? raw(` data-soort="${A.esc(extra.soort)}"`) : ''}><span class="tb-tl">${label}</span>${inner}<button type="button" class="tb-add" data-act="tbAdd" aria-label="${L('Toevoegen', 'Add')}: ${extra.al || label}" title="${L('Toevoegen', 'Add')}">+</button></div>`;
+  const grp = (id, title, body) => H`<details class="tb-pg" data-g="${id}"${S.tb.grp[id] ? raw(' open') : ''}><summary>${title}</summary><div class="tb-tiles">${body}</div></details>`;
+  function palette() {
+    const pv = S.tb.pv, vname = verOpts(pv).find(x => x[0] === pv), vl = vname ? vname[1] : pv;
+    const cols = H`<label class="fld tb-pv">${L('Versie van de kolom', 'Version of the column')}<select data-chg="tbPv">${verOpts(pv).map(([v, l]) => opt(v, l, pv))}</select></label>
+      ${['Q1', 'Q2', 'Q3', 'Q4', 'FY', 'YTD', 'REST'].map(p => tile('col', { ver: pv, per: p }, p === 'REST' ? L('Rest', 'Rest') : p, { per: p, al: `${vl} ${p}` }))}
+      ${tile('col', { ver: pv, per: 'm' }, L('Maand', 'Month'), { per: 'm', cls: 'tb-wide', al: `${vl} ${L('maand', 'month')}` }, H`<select class="tb-msel" aria-label="${L('Maand', 'Month')}">${M12.map(m => opt('m' + m, B.MND[m], 'm' + B.LAST))}</select>`)}
+      ${tile('col', { leeg: true }, L('Lege kolom', 'Blank column'), { per: 'leeg', cls: 'tb-wide' })}
+      ${tile('var', { soort: 'd' }, L('Verschil (Δ)', 'Variance (Δ)'), { soort: 'd', cls: 'tb-wide' })}
+      ${tile('var', { soort: 'dp' }, L('Verschil % (Δ %)', 'Variance % (Δ %)'), { soort: 'dp', cls: 'tb-wide' })}`;
+    const rowT = (bron, k, l, cls) => tile('row', { bron, k }, l, { k, cls: 'tb-wide' + (cls ? ' ' + cls : '') });
+    const om = S.tb.om;
+    const objs = H`<label class="fld tb-pv">${L('Maatstaf', 'Measure')}<select data-chg="tbOm"><optgroup label="${L('Kengetallen', 'KPIs')}">${Object.keys(R.KPIM).map(k => opt(k, R.MM(k).l, om))}</optgroup><optgroup label="${L('W&V-regels', 'P&L lines')}">${R.PLALL.map(r => opt(r.k, R.rn(r), om))}</optgroup></select></label>
+      ${[['v', L('Per schip', 'By vessel')], ['biz', L('Per business', 'By business')], ['cc', L('Per kostenplaats', 'By cost centre')]].map(([s, l]) => tile('row', { bron: 'obj', soort: s, m: om }, l, { soort: s, cls: 'tb-wide' }))}`;
+    return H`<aside class="tb-pal card${S.tb.pal ? ' on' : ''}" aria-label="${L('Bouwstenen', 'Building blocks')}">
+      <button type="button" class="btn sm tb-palb" data-act="tbPal" aria-expanded="${!!S.tb.pal}">${L('Bouwstenen', 'Building blocks')}</button>
+      <h2 class="tb-palh">${L('Bouwstenen', 'Building blocks')}</h2>
+      <div class="tb-pals">
+      ${grp('col', L('Kolommen', 'Columns'), cols)}
+      ${grp('pl', L('W&V', 'P&L'), R.PLALL.map(r => rowT('pl', r.k, R.rn(r), r.kid ? 'kid' : r.t ? 'tt' : '')))}
+      ${grp('kpi', L("Vloot-KPI's en FTE", 'Fleet KPIs and FTE'), Object.keys(R.KPIM).map(k => rowT('kpi', k, R.MM(k).l)))}
+      ${grp('bs', L('Balans', 'Balance sheet'), BSR().map(r => rowT('bs', r.k, r.l, r.t === 'g' ? 'tt' : '')))}
+      ${grp('cf', L('Kasstroom', 'Cash flow'), CFR().map(r => rowT('cf', r.k, r.l)))}
+      ${grp('obj', L('Per object', 'By object'), objs)}
+      ${grp('fmt', L('Opmaak', 'Layout'), H`${tile('row', { stijl: 'kop' }, L('Kopregel (tekst)', 'Heading (text)'), { k: '_kop', cls: 'tb-wide' })}${tile('row', { stijl: 'sep' }, L('Scheidingslijn', 'Separator line'), { k: '_sep', cls: 'tb-wide' })}${tile('row', { stijl: 'blank' }, L('Lege regel', 'Blank row'), { k: '_blank', cls: 'tb-wide' })}`)}
+      </div></aside>`;
+  }
+  const fld = (l, inner, note) => H`<label class="fld">${l}${inner}${note ? H`<span class="note">${note}</span>` : ''}</label>`;
+  const txtIn = (f, v, ph, max = 60) => H`<input type="text" data-chg="tbSet" data-f="${f}" value="${v == null ? '' : v}" placeholder="${ph}" maxlength="${max}" autocomplete="off">`;
+  const moveB = (vert, k) => H`<div class="tb-mv">${vert
+    ? H`<button type="button" class="btn sm" data-act="tbMove" data-d="-1" aria-label="${L('Omhoog', 'Up')}">↑</button><button type="button" class="btn sm" data-act="tbMove" data-d="1" aria-label="${L('Omlaag', 'Down')}">↓</button>`
+    : H`<button type="button" class="btn sm" data-act="tbMove" data-d="-1" aria-label="${L('Naar links', 'Left')}">←</button><button type="button" class="btn sm" data-act="tbMove" data-d="1" aria-label="${L('Naar rechts', 'Right')}">→</button>`}<button type="button" class="btn sm" data-act="tbRem" aria-label="${L('Verwijderen', 'Remove')} ${k}">× ${L('Verwijderen', 'Remove')}</button><button type="button" class="btn sm" data-act="tbSel" data-s="" data-i="">${L('Klaar', 'Done')}</button></div>`;
+  function settings(d, g) {
+    const s = selOk(d);
+    if (!s) {
+      return H`<h2>${L('Tabel', 'Table')}</h2><p class="note">${L('Klik op een kolomkop of regel om die in te stellen.', 'Click a column header or row to set it up.')}</p>
+        ${fld(L('Naam', 'Name'), txtIn('naam', d.naam, '', 60))}
+        ${fld(L('Titel (kopregel 1)', 'Title (header row 1)'), txtIn('kop0', d.kop[0], d.naam))}
+        ${fld(L(`Kopregel 2${d.kopRegels === 2 ? ' (cursief)' : ''}`, `Header row 2${d.kopRegels === 2 ? ' (italic)' : ''}`), txtIn('kop1', d.kop[1], g.unit))}
+        ${d.kopRegels === 3 ? fld(L('Kopregel 3 (cursief)', 'Header row 3 (italic)'), txtIn('kop2', d.kop[2], '')) : ''}
+        ${fld(L('Aantal kopregels', 'Number of header rows'), H`<select data-chg="tbSet" data-f="kopRegels">${opt(3, L('3: groep, periode, versie', '3: group, period, version'), d.kopRegels)}${opt(2, L('2: periode, versie', '2: period, version'), d.kopRegels)}</select>`)}
+        ${fld(L('Filter', 'Filter'), H`<select data-chg="tbSet" data-f="filter">${fltOpts(d.filter)}</select>`, L('Balans en kasstroom bestaan alleen voor de groep.', 'Balance sheet and cash flow exist for the group only.'))}
+        ${fld(L('Titel verschilblok', 'Variance block title'), txtIn('verschilTitel', d.verschilTitel, L('Verschil', 'Variance')))}`;
+    }
+    if (s.k === 'col') {
+      const k = d.kolommen[s.i], vid = verOf(k.ver), prevGap = s.i > 0 && d.kolommen[s.i - 1].leeg, n = d.kolommen.slice(0, s.i + 1).filter(x => !x.leeg).length;
+      const gc = g.cols.find(c => c.ci === s.i), hd = kind => ((g.head.flat().find(c => c.ci === s.i && c.kind === kind) || {}).t || '');
+      return H`<h2>${L(`Kolom ${n}`, `Column ${n}`)}</h2>${!vid ? H`<p class="tb-warn">${L('Deze versie bestaat niet meer. Kies een andere.', 'This version no longer exists. Choose another.')}</p>` : ''}
+        ${fld(L('Versie', 'Version'), H`<select data-chg="tbSet" data-f="ver">${verOpts(k.ver).map(([v, l]) => opt(v, l, k.ver))}</select>`, k.ver[0] === '@' ? L('Volgt de keuze bovenaan het scherm.', 'Follows the selection at the top of the screen.') : '')}
+        ${fld(L('Periode', 'Period'), H`<select data-chg="tbSet" data-f="per">${PERL().map(([v, l]) => opt(v, l, k.per))}</select>`)}
+        ${fld(L('Kop boven (periode)', 'Top header (period)'), txtIn('boven', k.boven, k.boven == null ? hd('boven') : ''))}
+        ${fld(L('Kop label (versie)', 'Header label (version)'), txtIn('label', k.label, k.label == null ? hd('label') : ''))}
+        ${d.kopRegels === 3 ? fld(L('Groep (jaar)', 'Group (year)'), txtIn('groep', k.groep, vid ? yearOf(vid) : '')) : ''}
+        <p class="note">${L('Leeg = automatisch.', 'Empty = automatic.')}${gc ? '' : ''}</p>
+        <label class="tb-chk"><input type="checkbox" data-chg="tbSet" data-f="gap"${prevGap ? raw(' checked') : ''}> ${L('Lege kolom ervoor', 'Blank column before')}</label>
+        ${moveB(false, L('kolom', 'column'))}`;
+    }
+    if (s.k === 'var') {
+      const x = d.verschillen[s.i], vc = d.kolommen.filter(k => !k.leeg);
+      const cOpt = cur => H`${cur == null ? opt('', L('— kies —', '— choose —'), '') : ''}${vc.map((k, j) => opt(k.id, `${L('Kolom', 'Column')} ${j + 1}: ${(g.head.flat().find(c => c.ci === d.kolommen.indexOf(k) && c.kind === 'boven') || {}).t || ''} ${(g.head.flat().find(c => c.ci === d.kolommen.indexOf(k) && c.kind === 'label') || {}).t || ''}`, cur))}`;
+      return H`<h2>${L(`Verschil ${s.i + 1}`, `Variance ${s.i + 1}`)}</h2>
+        ${fld(L('Kolom a', 'Column a'), H`<select data-chg="tbSet" data-f="a">${cOpt(x.a)}</select>`)}
+        ${fld(L('min kolom b', 'minus column b'), H`<select data-chg="tbSet" data-f="b">${cOpt(x.b)}</select>`)}
+        ${fld(L('Soort', 'Kind'), H`<select data-chg="tbSet" data-f="soort">${opt('d', L('Verschil (a − b)', 'Variance (a − b)'), x.soort)}${opt('dp', L('Verschil % ((a − b) ÷ |b|)', 'Variance % ((a − b) ÷ |b|)'), x.soort)}</select>`)}
+        ${fld(L('Label', 'Label'), txtIn('vlabel', x.label, L('automatisch', 'automatic')))}
+        ${moveB(false, L('verschil', 'variance'))}`;
+    }
+    const r = d.regels[s.i], val0 = !!r.bron, why = r.bron && r.bron !== 'obj' ? whyNot(r, d.filter) : null;
+    const nm = r.bron === 'obj' ? `${R.MM(r.m).l} · ${({ v: L('per schip', 'by vessel'), biz: L('per business', 'by business'), cc: L('per kostenplaats', 'by cost centre') })[r.soort]}` : r.bron ? lineName(r.bron, r.k) : ({ sep: L('Scheidingslijn', 'Separator line'), blank: L('Lege regel', 'Blank row'), kop: L('Kopregel', 'Heading') })[r.stijl];
+    return H`<h2>${L('Regel', 'Row')}: ${nm}</h2>${why ? H`<p class="tb-warn">${why}. ${L('De regel toont –.', 'The row shows –.')}</p>` : ''}
+      ${r.bron === 'obj' ? H`<p class="note">${L(`Eén regel per object binnen het filter (${R.fname(d.filter)}).`, `One row per object within the filter (${R.fname(d.filter)}).`)}</p>` : ''}
+      ${r.stijl === 'kop' && !val0 ? fld(L('Tekst', 'Text'), txtIn('label', r.label, L('Kopregel', 'Heading'))) : ''}
+      ${val0 && r.bron !== 'obj' ? fld(L('Eigen label', 'Own label'), txtIn('label', r.label, lineName(r.bron, r.k)), L('Leeg = standaardnaam.', 'Empty = default name.')) : ''}
+      ${val0 ? fld(L('Stijl', 'Style'), H`<select data-chg="tbSet" data-f="stijl">${STYLES.map(k => opt(k, STYN()[k], r.stijl))}</select>`) : ''}
+      ${val0 ? H`<label class="tb-chk"><input type="checkbox" data-chg="tbSet" data-f="vet"${r.vet ? raw(' checked') : ''}> ${L('Vet', 'Bold')}</label>` : ''}
+      ${moveB(true, L('regel', 'row'))}`;
+  }
+  V.tabellen = {
+    render() {
+      const d = curDef(), list = all();
+      const bar = H`<div class="tb-bar">${list.length ? H`<label class="fld">${L('Tabel', 'Table')}<select data-chg="tbCur">${list.map(x => opt(x.id, x.naam, S.tb.cur))}</select></label>` : ''}
+        <div class="tb-btns"><button type="button" class="btn sm" data-act="tbNew">${L('Nieuw', 'New')}</button>${d ? H`<button type="button" class="btn sm" data-act="tbDup">${L('Dupliceren', 'Duplicate')}</button><button type="button" class="btn sm" data-act="tbRen">${L('Hernoemen', 'Rename')}</button><button type="button" class="btn sm" data-act="tbDel">${L('Verwijderen', 'Delete')}</button>` : ''}<button type="button" class="btn sm" data-act="tbReset">${L('Voorbeelden herstellen', 'Restore examples')}</button></div></div>`;
+      let main = H`<section class="card tb-main"><p class="note">${L('Er zijn geen tabellen. Kies Nieuw of Voorbeelden herstellen.', 'There are no tables. Choose New or Restore examples.')}</p></section>`, set = '';
+      if (d) {
+        const g = resolve(d);
+        S.tbTSV = tsv(g);
+        main = H`<section class="card tb-main" aria-label="${L('De tabel', 'The table')}">${g.warn.map(w => H`<p class="tb-warn">${w}</p>`)}
+          <div class="tb-wrap">${html(g, { edit: true, sel: selOk(d) || {} })}</div>
+          <p class="note tb-foot">${L('Filter', 'Filter')}: ${R.fname(d.filter)} · ${L('Fictieve cijfers', 'Fictitious figures')} · ${L('Klik op een getal voor de uitleg.', 'Click a figure for its explanation.')}</p></section>`;
+        set = H`<aside class="card tb-set" aria-label="${L('Instellingen', 'Settings')}">${settings(d, g)}</aside>`;
+      }
+      return H`<div class="rp tbp"><div class="vh"><div><h1>${L('Tabellen bouwen', 'Build tables')}${A.info('tabellen')}</h1><p>${L('Eigen rapporttabellen in de huisstijl, voor het rapport en de presentatie', 'Your own report tables in the house style, for the report and the presentation')}</p></div>
+          <div class="acts">${d ? H`<button type="button" class="btn" data-act="tbCopy">${L('Kopiëren voor Excel', 'Copy for Excel')}</button>` : ''}</div></div>
+        ${A.uitleg(L('Sleep bouwstenen naar de tabel of gebruik +. Klik op een kop of regel om die in te stellen.', 'Drag building blocks into the table or use +. Click a header or row to set it up.'), L('Elke kolom is een versie met een periode; kolommen met dezelfde groep naast elkaar krijgen één groepskop. Regels komen uit de W&V, de vloot-KPI’s, de balans en de kasstroom, met een opmaak per regel. De cijfers volgen altijd de actuele stand van de versies. Wijzigingen worden direct bewaard in deze browser; een tabel kies je in Presentatie maken als slide Eigen tabel.', 'Each column is a version with a period; adjacent columns with the same group get one group header. Rows come from the P&L, the fleet KPIs, the balance sheet and the cash flow, with a style per row. The figures always follow the current state of the versions. Changes are saved straight away in this browser; in Build a presentation you pick a table as a Custom table slide.'))}
+        ${bar}<div class="tb-lay">${palette()}${main}${set}</div></div>`;
+    },
+    after() {
+      $$('#view details.tb-pg').forEach(el => el.addEventListener('toggle', () => { S.tb.grp[el.dataset.g] = el.open ? 1 : 0; }));
+      if (S.tb.focus) { const el = A.$(S.tb.focus); S.tb.focus = null; if (el) el.focus({ preventScroll: true }); }
+      if (TB.afterDrag) TB.afterDrag();
+    }
+  };
+  const $$ = A.$$;
+  const toast = A.toast;
+  const store = d => { put(d); A.render(true); };
+  const full = (d, kind) => (kind === 'row' ? d.regels.length >= LIM.row : d.kolommen.length + d.verschillen.length >= LIM.col);
+  const fullMsg = kind => (kind === 'row' ? L('Maximaal 80 regels per tabel', 'At most 80 rows per table') : L('Maximaal 40 kolommen per tabel', 'At most 40 columns per table'));
+  // Een bouwsteen invoegen (knop +, toetsenbord en slepen gebruiken dit ene pad). at = index of null (na het gekozen onderdeel, anders achteraan)
+  function add(kind, spec, at) {
+    const d = curDef();
+    if (!d) return;
+    if (full(d, kind)) { toast(fullMsg(kind)); return; }
+    const s = selOk(d);
+    if (kind === 'col') {
+      const k = spec.leeg ? { id: cid(), leeg: true } : { id: cid(), ver: spec.ver || '@ver', per: PERS.includes(spec.per) ? spec.per : 'FY', boven: null, label: null, groep: null };
+      const i = at != null ? at : s && s.k === 'col' ? s.i + 1 : d.kolommen.length;
+      d.kolommen.splice(i, 0, k);
+      S.tb.sel = k.leeg ? S.tb.sel && S.tb.sel.k === 'col' && S.tb.sel.i >= i ? { k: 'col', i: S.tb.sel.i + 1 } : S.tb.sel : { k: 'col', i };
+      if (k.leeg && i >= d.kolommen.length - 1) toast(L('Lege kolom toegevoegd; hij verschijnt vóór de volgende kolom.', 'Blank column added; it appears before the next column.'));
+    } else if (kind === 'var') {
+      const vc = d.kolommen.filter(k => !k.leeg), x = { a: vc[0] ? vc[0].id : null, b: vc[1] ? vc[1].id : null, soort: spec.soort === 'dp' ? 'dp' : 'd', label: null };
+      const i = at != null ? at : s && s.k === 'var' ? s.i + 1 : d.verschillen.length;
+      d.verschillen.splice(i, 0, x); S.tb.sel = { k: 'var', i };
+      if (vc.length < 2) toast(L('Kies bij het verschil welke twee kolommen het vergelijkt.', 'Choose which two columns the variance compares.'));
+    } else {
+      const r = spec.bron === 'obj' ? { bron: 'obj', soort: spec.soort, m: spec.m, stijl: 'n', vet: false } : spec.bron ? { bron: spec.bron, k: spec.k, label: null, stijl: defaultStyle(spec.bron, lineOf(spec.bron, spec.k)), vet: false } : spec.stijl === 'kop' ? { stijl: 'kop', label: '' } : { stijl: spec.stijl === 'blank' ? 'blank' : 'sep' };
+      const i = at != null ? at : s && s.k === 'row' ? s.i + 1 : d.regels.length;
+      d.regels.splice(i, 0, r); S.tb.sel = { k: 'row', i };
+    }
+    store(d);
+  }
+  // Verplaatsen: van index i naar index j (j = de plek vóór het element dat er nu staat)
+  function move(kind, i, j) {
+    const d = curDef(), arr = kind === 'col' ? d.kolommen : kind === 'var' ? d.verschillen : d.regels;
+    if (!arr[i] || j < 0 || j > arr.length) return;
+    const [x] = arr.splice(i, 1), to = j > i ? j - 1 : j;
+    arr.splice(to, 0, x); S.tb.sel = { k: kind, i: to };
+    store(d);
+  }
+  const specOf = el => { const tl = el.closest('.tb-tile'); if (!tl) return null; let sp = {}; try { sp = JSON.parse(tl.dataset.spec || '{}'); } catch (e) { sp = {}; } if (sp.per === 'm') { const m = tl.querySelector('.tb-msel'); sp.per = m ? m.value : 'm' + B.LAST; } return { kind: tl.dataset.kind, spec: sp }; };
+  ACT.tbAdd = el => { const x = specOf(el); if (!x) return; S.tb.focus = `#view .tb-tile[data-spec="${CSS.escape(el.closest('.tb-tile').dataset.spec)}"] .tb-add`; add(x.kind, x.spec); };
+  ACT.tbSel = el => { const s = el.dataset.s, i = el.dataset.i === '' ? null : +el.dataset.i; S.tb.sel = s ? { k: s, i } : null; S.tb.focus = s && S.tb.sel ? `#view [data-act="tbSel"][data-s="${s}"][data-i="${i}"]` : null; A.render(true); };
+  ACT.tbMove = el => { const d = curDef(), s = selOk(d); if (!s) return; const dd = +el.dataset.d; let j = s.i + dd; if (s.k === 'col') { while (d.kolommen[j] && d.kolommen[j].leeg) j += dd; } if (j < 0 || j >= (s.k === 'col' ? d.kolommen.length : s.k === 'var' ? d.verschillen.length : d.regels.length)) return; S.tb.focus = `#view [data-act="tbMove"][data-d="${dd}"]`; move(s.k, s.i, dd > 0 ? j + 1 : j); };
+  ACT.tbRem = () => {
+    const d = curDef(), s = selOk(d); if (!s) return;
+    if (s.k === 'col') { d.kolommen.splice(s.i, 1); if (s.i > 0 && d.kolommen[s.i - 1] && d.kolommen[s.i - 1].leeg && (!d.kolommen[s.i] || d.kolommen[s.i].leeg)) d.kolommen.splice(s.i - 1, 1); }
+    else if (s.k === 'var') d.verschillen.splice(s.i, 1); else d.regels.splice(s.i, 1);
+    S.tb.sel = null; store(d);
+  };
+  ACT.tbPal = () => { S.tb.pal = !S.tb.pal; S.tb.focus = '#view [data-act="tbPal"]'; A.render(true); };
+  ACT.tbCopy = () => A.copyText(S.tbTSV || '');
+  const askName = async (title, cur, okL) => { const fd = await A.ask(title, H`<label>${L('Naam', 'Name')}<input type="text" name="n" required maxlength="60" autocomplete="off" value="${cur}"></label>`, okL); const n = fd && String(fd.get('n') || '').trim(); return n || null; };
+  ACT.tbNew = async () => {
+    if (all().length >= LIM.tab) { toast(L('Maximaal 30 tabellen', 'At most 30 tables')); return; }
+    const n = await askName(L('Nieuwe tabel', 'New table'), L('Nieuwe tabel', 'New table'), L('Maken', 'Create'));
+    if (!n) return;
+    const d = put({ id: 't' + cid(), naam: n, kop: [null, null, null], kopRegels: 3, filter: 'all', kolommen: [], verschilTitel: null, verschillen: [], regels: [] });
+    if (d) { S.tb.cur = d.id; S.tb.sel = null; save(); } A.render(true);
+  };
+  ACT.tbDup = () => {
+    const d = curDef(); if (!d) return;
+    if (all().length >= LIM.tab) { toast(L('Maximaal 30 tabellen', 'At most 30 tables')); return; }
+    const c = put({ ...copy(d), id: 't' + cid(), naam: (d.naam + L(' (kopie)', ' (copy)')).slice(0, 60) });
+    if (c) { S.tb.cur = c.id; S.tb.sel = null; save(); toast(L('Gedupliceerd', 'Duplicated')); } A.render(true);
+  };
+  ACT.tbRen = async () => { const d = curDef(); if (!d) return; const n = await askName(L('Tabel hernoemen', 'Rename table'), d.naam, L('Opslaan', 'Save')); if (!n) return; d.naam = n.slice(0, 60); store(d); };
+  ACT.tbDel = async () => {
+    const d = curDef(); if (!d) return;
+    const fd = await A.ask(L(`Tabel "${d.naam}" verwijderen?`, `Delete table "${d.naam}"?`), H`<p>${L('De tabel verdwijnt. Een slide die hem gebruikt, toont daarna "Tabel bestaat niet meer".', 'The table is removed. A slide that uses it then shows "Table no longer exists".')}</p>`, L('Verwijderen', 'Delete'));
+    if (!fd) return;
+    del(d.id); S.tb.sel = null; A.render(true);
+  };
+  ACT.tbReset = async () => {
+    const fd = await A.ask(L('Voorbeelden herstellen?', 'Restore examples?'), H`<p>${L('De vier voorbeeldtabellen gaan terug naar hun oorspronkelijke vorm. Je eigen tabellen blijven staan.', 'The four example tables return to their original form. Your own tables stay.')}</p>`, L('Herstellen', 'Restore'));
+    if (!fd) return;
+    reset(); if (!get(S.tb.cur)) S.tb.cur = 'vb-wv'; S.tb.sel = null; save(); A.render(true);
+  };
+  CHGH.tbCur = el => { if (get(el.value)) { S.tb.cur = el.value; S.tb.sel = null; save(); } A.render(true); };
+  CHGH.tbPv = el => { S.tb.pv = el.value; A.render(true); };
+  CHGH.tbOm = el => { S.tb.om = el.value; A.render(true); };
+  CHGH.tbSet = el => {
+    const d = curDef(); if (!d) return;
+    const f = el.dataset.f, v = el.type === 'checkbox' ? el.checked : el.value, s = selOk(d), txt = String(v).trim() === '' ? null : String(v).slice(0, 60);
+    if (!s) {
+      if (f === 'naam') { if (txt) d.naam = txt; }
+      else if (/^kop[012]$/.test(f)) d.kop[+f[3]] = txt;
+      else if (f === 'kopRegels') d.kopRegels = +v === 2 ? 2 : 3;
+      else if (f === 'filter') d.filter = okFilter(v) ? v : 'all';
+      else if (f === 'verschilTitel') d.verschilTitel = txt;
+    } else if (s.k === 'col') {
+      const k = d.kolommen[s.i];
+      if (f === 'gap') {
+        const has = s.i > 0 && d.kolommen[s.i - 1].leeg;
+        if (v && !has) { d.kolommen.splice(s.i, 0, { id: cid(), leeg: true }); S.tb.sel = { k: 'col', i: s.i + 1 }; }
+        if (!v && has) { d.kolommen.splice(s.i - 1, 1); S.tb.sel = { k: 'col', i: s.i - 1 }; }
+      } else if (f === 'ver') k.ver = v; else if (f === 'per') k.per = PERS.includes(v) ? v : 'FY';
+      else if (['boven', 'label', 'groep'].includes(f)) k[f] = txt;
+    } else if (s.k === 'var') {
+      const x = d.verschillen[s.i];
+      if (f === 'a' || f === 'b') x[f] = v || null; else if (f === 'soort') x.soort = v === 'dp' ? 'dp' : 'd'; else if (f === 'vlabel') x.label = txt;
+    } else {
+      const r = d.regels[s.i];
+      if (f === 'label') r.label = r.bron ? txt : txt || ''; else if (f === 'stijl') r.stijl = STYLES.includes(v) ? v : 'n'; else if (f === 'vet') r.vet = !!v;
+    }
+    S.tb.focus = `#view .tb-set [data-f="${f}"]`;
+    store(d);
+  };
+  TB.ins = add; TB.mv = move; TB.cur = curDef;
+
+  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html, tsv, norm, all, get, put, del, reset, LIM });
 })();

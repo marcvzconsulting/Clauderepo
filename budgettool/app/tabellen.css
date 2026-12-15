@@ -30,3 +30,59 @@ table.tb.tb-sl{width:100%;table-layout:fixed;font-size:inherit;line-height:1.15}
 table.tb.tb-sl th,table.tb.tb-sl td{padding:0 .45em;overflow:hidden;text-overflow:clip}
 table.tb.tb-sl tr.tb-sep td{height:.6em}
 table.tb.tb-sl tr.tb-blank td{height:auto}
+/* scherm Tabellen bouwen: bouwstenen | tabel | instellingen */
+.tbp .tb-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin-bottom:12px}
+.tbp .tb-bar .fld select{min-width:220px;height:34px;font-size:14px}
+.tbp .tb-btns{display:flex;flex-wrap:wrap;gap:6px}
+.tb-lay{display:grid;grid-template-columns:250px minmax(0,1fr) 270px;gap:13px;align-items:start}
+.tb-lay>.card{margin-bottom:0}
+.tb-pal{padding:10px 10px 6px;max-height:calc(100vh - 140px);overflow:auto}
+.tb-pal h2,.tb-set h2{font-size:15px;margin-bottom:8px}
+.tb-palb{display:none}
+.tb-pg{border-top:1px solid var(--line);padding:4px 0}
+.tb-pg summary{cursor:pointer;font-weight:700;font-size:13px;padding:5px 2px;color:var(--ink)}
+.tb-tiles{display:flex;flex-wrap:wrap;gap:5px;padding:3px 0 8px}
+.tb-pv{width:100%}.tb-pv select{width:100%;height:32px;font-size:13px}
+.tb-tile{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:2px 2px 2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--soft);font-size:13px;cursor:grab;user-select:none}
+.tb-tile.tb-wide{display:flex;width:100%}
+.tb-tile .tb-tl{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-tile.kid .tb-tl{padding-left:12px;color:var(--muted)}
+.tb-tile.tt .tb-tl{font-weight:700}
+.tb-tile .tb-msel{height:26px;font-size:12.5px;padding:0 4px}
+.tb-add{flex:none;width:26px;height:26px;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--blue);font-weight:700;font-size:16px;line-height:1;cursor:pointer}
+.tb-add:hover{background:var(--blue-soft)}
+.tb-tile.tb-drag{opacity:.5}
+.tb-main{overflow:hidden}
+.tb-warn{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+.tb-foot{margin:8px 0 0}
+.tb-set .fld{margin-bottom:9px}
+.tb-set .fld input,.tb-set .fld select{width:100%;height:34px;font-size:14px;font-weight:400;color:var(--ink)}
+.tb-set .fld .note{font-weight:400}
+.tb-chk{display:flex;align-items:center;gap:7px;margin:4px 0 10px;font-size:14px}
+.tb-mv{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+/* bewerken in de tabel */
+table.tb.tb-ed .tb-sel{all:unset;cursor:pointer;display:inline-block;min-width:1em;border-radius:2px}
+table.tb.tb-ed .tb-sel:focus-visible{outline:2px solid #FFB000;outline-offset:1px}
+table.tb.tb-ed thead .tb-on,table.tb.tb-ed tr.tb-on td.l{box-shadow:inset 0 0 0 2px #FFB000}
+table.tb.tb-ed tr[draggable=true]{cursor:grab}
+table.tb.tb-ed th[draggable=true]{cursor:grab}
+table.tb.tb-ed tr.tb-sep td.l{font-size:11px;line-height:1;height:12px;color:#7a7a7a}
+table.tb.tb-ed tr.tb-sep td.l .tb-sel{font-size:11px}
+table.tb.tb-ed tr.tb-blank td.l{color:#7a7a7a;font-size:12px}
+table.tb .tb-ph{background:#fff!important;color:#5B6475!important;font-style:italic;font-weight:400!important;text-align:left;border:1px dashed #9aa3b5!important;padding:8px 12px;white-space:normal;min-width:180px}
+table.tb tr.tb-ph td{color:#5B6475;font-style:italic;font-family:var(--txt);text-align:left;border:1px dashed #9aa3b5;padding:14px 12px}
+table.tb .tb-ins-b{box-shadow:inset 3px 0 0 #FFB000!important}
+table.tb .tb-ins-a{box-shadow:inset -3px 0 0 #FFB000!important}
+table.tb tr.tb-ins-b td{box-shadow:inset 0 3px 0 #FFB000!important}
+table.tb tr.tb-ins-a td{box-shadow:inset 0 -3px 0 #FFB000!important}
+table.tb thead.tb-over th:not(.tb-gap),table.tb tbody.tb-over tr.tb-ph td{outline:2px dashed #FFB000;outline-offset:-2px}
+@media (max-width:1180px){.tb-lay{grid-template-columns:230px minmax(0,1fr)}.tb-set{grid-column:1/-1}}
+@media (max-width:760px){
+  .tb-lay{grid-template-columns:minmax(0,1fr)}
+  .tb-pal{max-height:none}
+  .tb-palb{display:inline-flex}
+  .tb-palh{display:none}
+  .tb-pal:not(.on) .tb-pals{display:none}
+  .tb-pal.on .tb-pals{margin-top:8px}
+  .tbp .tb-bar .fld,.tbp .tb-bar .fld select{width:100%;min-width:0}
+}

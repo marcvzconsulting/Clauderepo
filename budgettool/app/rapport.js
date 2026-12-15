@@ -1174,7 +1174,7 @@
   const toIdx = s => String(s).split(',').map(Number);
   const yr = ver => (B.ver(ver) || {}).jaar || '';
   const mlong = m => A.MLONG[I.lang][m];
-  const CXR = ['pl', 'kpi', 'kas', 'schip', 'kostenplaats', 'fte', 'afwijking', 'verkenner', 'trend', 'scenario'];
+  const CXR = ['pl', 'kpi', 'kas', 'schip', 'kostenplaats', 'fte', 'afwijking', 'verkenner', 'trend', 'scenario', 'tabellen'];
   const DRR = ['pl', 'kpi', 'afwijking', 'verkenner']; // schermen met het uitsplitsingspaneel
   function perLbl(idx, ver) {
     const y = yr(ver), P = per(), k = ix(idx), q = [0, 1, 2, 3].find(x => k === ix([x * 3, x * 3 + 1, x * 3 + 2]));

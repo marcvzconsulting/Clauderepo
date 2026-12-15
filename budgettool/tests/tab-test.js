@@ -82,6 +82,119 @@ SECTIONS.huisstijl = async t => {
   const dk = await ev(() => { const tb = document.querySelector('#tbx table.tb'), td = document.querySelector('#tbx tr.tb-n td.r'); return [getComputedStyle(tb).backgroundColor, getComputedStyle(td).color, getComputedStyle(document.querySelector('#tbx th.tb-title')).backgroundColor]; });
   ok(dk[0] === 'rgb(255, 255, 255)' && dk[1] === 'rgb(0, 0, 0)' && dk[2] === 'rgb(31, 112, 193)', 'donker: tabel blijft wit, tekst zwart, kop blauw · ' + dk.join(' | '));
 };
+// scherm: navigatie, voorbeelden, toevoegen met knoppen, instellen, verplaatsen, verwijderen, toetsenbord, grenzen
+const cur = t => t.ev(() => APP.TB.get(APP.S.tb.cur));
+SECTIONS.scherm = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  ok(await ev(() => !!document.querySelector('#nav a[href="#tabellen"]') && /Tabellen bouwen/.test(document.querySelector('#view h1').textContent)), 'navigatie onder Rapporten en kop');
+  ok(await ev(() => APP.TB.all().map(d => d.id).join() === 'vb-wv,vb-bs,vb-cf,vb-hire' && document.querySelectorAll('#view select[data-chg="tbCur"] option').length === 4 && !!document.querySelector('#view .tb-wrap table.tb')), 'vier voorbeelden bij de eerste keer, de eerste getoond');
+  await t.click('#view [data-act="tbNew"]'); await t.confirm();
+  let d = await cur(t);
+  ok(d && d.naam === 'Nieuwe tabel' && !d.kolommen.length && !d.regels.length && (await ev(() => /Sleep kolommen hierheen/.test(document.querySelector('#view .tb-wrap').textContent))), 'nieuwe lege tabel met sleepzones');
+  await t.click('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]');
+  await t.click('#view .tb-tile[data-kind="row"][data-k="ebitda"] [data-act="tbAdd"]');
+  await t.click('#view .tb-tile[data-kind="row"][data-k="nr"] [data-act="tbAdd"]');
+  d = await cur(t);
+  ok(d.kolommen.length === 1 && d.kolommen[0].ver === '@ver' && d.kolommen[0].per === 'Q1' && d.regels.map(r => r.k).join() === 'ebitda,nr' && d.regels[1].stijl === 'tot' && d.regels[0].stijl === 'sub', 'toegevoegd met +; standaardstijlen sub en tot');
+  ok(await ev(() => { const td = [...document.querySelectorAll('#view tbody tr')][0].querySelector('td.r'); return td && td.textContent === APP.F.n(APP.R.mv(APP.S.ver, 'ebitda', 'all', [0, 1, 2]) / 1000); }), 'cijfer in de tabel = mv() van de bekeken versie');
+  await t.click('#view tr[data-ri="1"] [data-act="tbSel"]');
+  ok(await ev(() => !!document.querySelector('#view .tb-set select[data-f="stijl"]') && document.querySelector('#view tr[data-ri="1"]').classList.contains('tb-on')), 'regel gekozen: instellingen getoond');
+  await t.click('#view [data-act="tbMove"][data-d="-1"]');
+  ok((await cur(t)).regels.map(r => r.k).join() === 'nr,ebitda', 'regel omhoog');
+  await p.selectOption('#view .tb-set select[data-f="stijl"]', 'band'); await p.waitForTimeout(150);
+  await p.fill('#view .tb-set input[data-f="label"]', 'Nettowinst'); await p.press('#view .tb-set input[data-f="label"]', 'Tab'); await p.waitForTimeout(150);
+  d = await cur(t);
+  ok(d.regels[0].stijl === 'band' && d.regels[0].label === 'Nettowinst' && (await ev(() => document.querySelector('#view tr[data-ri="0"]').classList.contains('tb-band') && /Nettowinst/.test(document.querySelector('#view tr[data-ri="0"]').textContent))), 'stijl en eigen label ingesteld');
+  await t.click('#view [data-act="tbRem"]');
+  ok((await cur(t)).regels.map(r => r.k).join() === 'ebitda', 'regel verwijderd');
+  // kolom instellen: periode, kop, lege kolom ervoor; tweede kolom en verschil
+  await t.click('#view th[data-ci="0"] [data-act="tbSel"]');
+  await p.selectOption('#view .tb-set select[data-f="ver"]', 'BU'); await p.waitForTimeout(150);
+  await p.selectOption('#view .tb-set select[data-f="per"]', 'FY'); await p.waitForTimeout(150);
+  d = await cur(t);
+  ok(d.kolommen[0].ver === 'BU' && d.kolommen[0].per === 'FY' && (await ev(() => [...document.querySelectorAll('#view th.tb-boven')].map(x => x.textContent).join() === 'FY' && [...document.querySelectorAll('#view th.tb-label')].map(x => x.textContent).join() === 'Budget')), 'kolom: versie Budget, periode FY, koppen automatisch');
+  await p.selectOption('#view .tb-pal select[data-chg="tbPv"]', 'FC'); await p.waitForTimeout(150);
+  await t.click('#view .tb-tile[data-kind="col"][data-per="FY"] [data-act="tbAdd"]');
+  await t.click('#view .tb-tile[data-kind="var"][data-soort="d"] [data-act="tbAdd"]');
+  d = await cur(t);
+  ok(d.kolommen.length === 2 && d.kolommen[1].ver === 'FC' && d.verschillen.length === 1 && d.verschillen[0].a === d.kolommen[0].id && d.verschillen[0].b === d.kolommen[1].id, 'tweede kolom FC1 FY en een verschil, voorgevuld met de eerste twee kolommen');
+  await p.selectOption('#view .tb-set select[data-f="a"]', d.kolommen[1].id); await p.selectOption('#view .tb-set select[data-f="b"]', d.kolommen[0].id); await p.waitForTimeout(150);
+  const dv = await ev(() => { const td = document.querySelector('#view tbody td.v'); return [td.textContent, APP.F.n((APP.R.mv('FC', 'ebitda', 'all', APP.TB.months('FY')) - APP.R.mv('BU', 'ebitda', 'all', APP.TB.months('FY'))) / 1000)]; });
+  ok(dv[0] === dv[1] && (await ev(() => /FC1 vs Budget/.test(document.querySelector('#view th.tb-vl').textContent))), `verschil FC1 − Budget ${dv[0]} = ${dv[1]}, label automatisch`);
+  await t.click('#view th[data-ci="1"] [data-act="tbSel"]');
+  await p.check('#view .tb-set input[data-f="gap"]'); await p.waitForTimeout(150);
+  ok(await ev(() => APP.TB.get(APP.S.tb.cur).kolommen.filter(k => k.leeg).length === 1 && document.querySelectorAll('#view thead tr:nth-child(2) th.tb-gap').length === 3), 'lege kolom ervoor: drie lege kolommen (na het label, ervoor, vóór het verschilblok)');
+  // toetsenbord: Enter op een + voegt toe
+  await p.focus('#view .tb-tile[data-kind="row"][data-k="tr"] [data-act="tbAdd"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  ok((await cur(t)).regels.map(r => r.k).join() === 'ebitda,tr', 'toetsenbord: Enter op + voegt de regel toe');
+  // grens: 40 kolommen
+  await ev(() => { const d = APP.TB.get(APP.S.tb.cur); d.kolommen = Array.from({ length: 40 }, (x, i) => ({ id: 'c' + i, ver: 'FC', per: 'FY' })); d.verschillen = []; APP.TB.put(d); APP.render(true); });
+  await t.click('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]');
+  ok((await cur(t)).kolommen.length === 40 && (await ev(() => /Maximaal 40 kolommen/.test(document.getElementById('toast').textContent))), 'grens: 41e kolom geweigerd met melding');
+  // verwijderen vraagt bevestiging
+  const id = await ev(() => APP.S.tb.cur);
+  await t.click('#view [data-act="tbDel"]'); await t.cancel();
+  ok(await ev(id => !!APP.TB.get(id), id), 'verwijderen geannuleerd: tabel blijft');
+  await t.click('#view [data-act="tbDel"]'); await t.confirm();
+  ok(await ev(id => !APP.TB.get(id) && APP.TB.all().length === 4 && APP.S.tb.cur === 'vb-hire' && !!document.querySelector('#view table.tb'), id), 'verwijderd na bevestiging; de buurtabel is gekozen');
+};
+// opslag: blijft na herladen; kapotte opslag start met de voorbeelden; Voorbeelden herstellen
+SECTIONS.opslag = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await t.click('#view [data-act="tbNew"]'); await t.confirm();
+  await t.click('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]');
+  const id = await ev(() => APP.S.tb.cur);
+  await p.reload(); await p.waitForTimeout(400); await t.go('tabellen');
+  ok(await ev(id => APP.S.tb.cur === id && APP.TB.get(id).kolommen.length === 1 && APP.TB.all().length === 5, id), 'na herladen: tabel en keuze bewaard');
+  for (const [bad, l] of [['{x', 'geen JSON'], [JSON.stringify({ v: 1, tabellen: 7 }), 'tabellen geen lijst'], [JSON.stringify({ v: 9 }), 'onbekende versie']]) {
+    await ev(bad => localStorage.setItem('bt-tab-1', bad), bad); await p.reload(); await p.waitForTimeout(400); await t.go('tabellen');
+    ok(await ev(() => APP.TB.all().map(d => d.id).join() === 'vb-wv,vb-bs,vb-cf,vb-hire' && !!document.querySelector('#view table.tb')), `kapotte opslag (${l}): start met de voorbeelden`);
+  }
+  await ev(() => localStorage.setItem('bt-tab-1', JSON.stringify({ v: 1, cur: 'x1', tabellen: [{ id: 'x1', naam: 'Oud', kolommen: [{ ver: 'FC', per: 'FY' }, { ver: 'BU', per: 'XX' }], verschillen: [{ a: 0, b: 1, soort: 'd' }], regels: [{ k: 'tr' }, { bron: 'pl', k: 'tr', stijl: 'raar' }, { bron: 'pl', k: 'bestaatniet' }, { stijl: 'sep' }, null] }] })));
+  await p.reload(); await p.waitForTimeout(400); await t.go('tabellen');
+  const d = await cur(t);
+  ok(d && d.id === 'x1' && d.regels.length === 2 && d.regels[0].stijl === 'sub' && d.regels[1].stijl === 'sep' && d.kolommen[1].per === 'FY' && d.verschillen[0].a === d.kolommen[0].id && d.verschillen[0].b === d.kolommen[1].id && d.kopRegels === 3, 'oude of halve definitie: kapotte regels overgeslagen, stijl en periode hersteld, verschil met indexen omgezet naar kolommen');
+  await ev(() => APP.TB.del('vb-bs'));
+  await t.click('#view [data-act="tbReset"]'); await t.confirm();
+  ok(await ev(() => ['vb-wv', 'vb-bs', 'vb-cf', 'vb-hire', 'x1'].every(id => APP.TB.get(id))), 'Voorbeelden herstellen: de vier voorbeelden terug, eigen tabel blijft');
+};
+// taal: automatische koppen volgen de taal, eigen teksten blijven, balansregels blijven Engels
+SECTIONS.taal = async t => {
+  const { ev, ok } = t;
+  await t.go('tabellen');
+  await ev(() => { const d = APP.TB.get('vb-wv'); d.kolommen.find(k => k.ver === 'FC' && k.per === 'Q1').label = 'Mijn kop'; APP.TB.put(d); APP.render(true); });
+  const nl = await ev(() => ({ vt: document.querySelector('#view th.tb-vt').textContent, lab: [...document.querySelectorAll('#view th.tb-label')].map(x => x.textContent).join('|'), nr: !!document.querySelector('#view tr[data-ri="11"]') && document.querySelector('#view tr[data-ri="11"] td.l').textContent }));
+  await ev(() => APP.ACT.lang({ dataset: { v: 'en' } })); await t.p.waitForTimeout(250);
+  const en = await ev(() => ({ vt: document.querySelector('#view th.tb-vt').textContent, lab: [...document.querySelectorAll('#view th.tb-label')].map(x => x.textContent).join('|'), nr: document.querySelector('#view tr[data-ri="11"] td.l').textContent, h1: document.querySelector('#view h1').textContent }));
+  ok(nl.vt === 'Verschil' && en.vt === 'Variance' && /Mijn kop/.test(en.lab) && /Budget/.test(en.lab) && /Actual/.test(en.lab) && nl.nr === 'Netto resultaat' && en.nr === 'Net result' && /Build tables/.test(en.h1), 'taal: Verschil → Variance, Netto resultaat → Net result, eigen kop blijft · ' + JSON.stringify([nl, en]));
+  await ev(() => { APP.S.tb.cur = 'vb-bs'; APP.ACT.lang({ dataset: { v: 'nl' } }); }); await t.p.waitForTimeout(250);
+  ok(await ev(() => /Cash at bank/.test(document.querySelector('#view .tb-wrap').textContent) && /TOTAL ASSETS/.test(document.querySelector('#view .tb-wrap').textContent)), 'balansregels blijven Engels in het Nederlands');
+};
+// smal: 400 px, bouwstenen boven de tabel achter een knop, geen horizontale overloop van de pagina
+SECTIONS.smal = async t => {
+  const { ev, ok, p } = t;
+  await p.setViewportSize({ width: 400, height: 800 }); await t.go('tabellen'); await p.waitForTimeout(200);
+  ok(await ev(() => document.documentElement.scrollWidth <= 400), 'geen horizontale overloop op 400 px · ' + (await ev(() => document.documentElement.scrollWidth)));
+  ok(!(await p.isVisible('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]')), 'bouwstenen ingeklapt');
+  await t.click('#view [data-act="tbPal"]');
+  ok(await p.isVisible('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]'), 'knop Bouwstenen opent de tegels');
+  const n0 = (await cur(t)).kolommen.length;
+  await t.click('#view .tb-tile[data-kind="col"] [data-act="tbAdd"]');
+  ok((await cur(t)).kolommen.length === n0 + 1 && (await ev(() => document.documentElement.scrollWidth <= 400)), '+ werkt op 400 px, nog steeds geen overloop');
+};
+// kopiëren voor Excel: koppen, labels en opgemaakte getallen, gescheiden door tabs
+SECTIONS.kopieer = async t => {
+  const { ev, ok } = t;
+  await t.go('tabellen');
+  await ev(() => { window.__cp = null; navigator.clipboard.writeText = async s => { window.__cp = s; }; });
+  await t.click('#view [data-act="tbCopy"]');
+  const s = await ev(() => window.__cp || '');
+  const want = await ev(() => APP.F.n(APP.R.mv('FC', 'ebitda', 'all', APP.TB.months('FY')) / 1000));
+  const line = s.split('\n').find(x => x.startsWith('EBITDA\t')) || '';
+  ok(/^W&V groep/.test(s) && s.split('\n').length === 15 && line.split('\t').includes(want) && !/\t\t\t/.test(line), 'TSV met 3 kopregels en 12 regels, EBITDA met ' + want + ' · ' + line.slice(0, 120));
+};
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {
@@ -92,6 +205,7 @@ const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, ma
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }); await fontroute(ctx);
     await ctx.addInitScript(() => { try { if (!String(window.name).includes('|t56')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t56'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
+    p.setDefaultTimeout(6000);
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await p.goto(srv.url('#start')); await p.waitForTimeout(400);
     const t = {
