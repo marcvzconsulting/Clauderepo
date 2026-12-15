@@ -110,7 +110,7 @@ SECTIONS.scherm = async t => {
   await t.click('#view [data-act="tbMove"][data-d="-1"]');
   ok((await cur(t)).regels.map(r => r.k).join() === 'nr,ebitda', 'regel omhoog');
   await p.selectOption('#view .tb-set select[data-f="stijl"]', 'band'); await p.waitForTimeout(150);
-  await p.fill('#view .tb-set input[data-f="label"]', 'Nettowinst'); await p.press('#view .tb-set input[data-f="label"]', 'Tab'); await p.waitForTimeout(150);
+  await p.fill('#view .tb-set input[data-f="label"]', 'Nettowinst'); await p.press('#view .tb-set input[data-f="label"]', 'Tab'); await p.waitForTimeout(450); // de tabel wordt na typen vertraagd hertekend
   d = await cur(t);
   ok(d.regels[0].stijl === 'band' && d.regels[0].label === 'Nettowinst' && (await ev(() => document.querySelector('#view tr[data-ri="0"]').classList.contains('tb-band') && /Nettowinst/.test(document.querySelector('#view tr[data-ri="0"]').textContent))), 'stijl en eigen label ingesteld');
   await t.click('#view [data-act="tbRem"]');
