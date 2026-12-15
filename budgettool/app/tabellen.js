@@ -233,7 +233,7 @@
       const cl = `tb-${c.kind}${c.b ? ' b' : ''}${c.it ? ' it' : ''}${on ? ' tb-on' : ''}`;
       const st = o.pt && c.kind === 'title' ? cqw(o.pt + 1.5) : '';
       if (c.kind === 'gap') return H`<th class="tb-gap" aria-hidden="true"></th>`;
-      const drag = ed && c.ci != null && (c.kind === 'boven' || c.kind === 'label') ? raw(' draggable="true"') : '';
+      const drag = ed && ((c.ci != null && (c.kind === 'boven' || c.kind === 'label')) || (c.vi != null && c.kind === 'vl')) ? raw(' draggable="true"') : '';
       const inner = c.ci != null && (c.kind === 'boven' || c.kind === 'label') ? selB('col', c.ci, c.t) : c.vi != null && c.kind === 'vl' ? selB('var', c.vi, c.t) : c.t;
       return H`<th class="${cl}"${sp}${c.ci != null ? raw(` data-ci="${c.ci}"`) : ''}${c.vi != null ? raw(` data-vi="${c.vi}"`) : ''}${drag} style="${st}">${inner}</th>`;
     };

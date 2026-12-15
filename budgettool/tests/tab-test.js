@@ -225,6 +225,11 @@ SECTIONS.slepen = async t => {
   ok(d.kolommen.map(k => k.per).join() === 'Q2,Q1', 'kolommen herschikt door te slepen · ' + d.kolommen.map(k => k.per));
   await drag('#view .tb-tile[data-kind="var"] >> nth=0', '#view .tb-hz');
   ok((await cur(t)).verschillen.length === 1, 'verschiltegel in de kopzone: verschil toegevoegd');
+  const wv = (await p.locator('#view th[data-vi="0"]').boundingBox()).width;
+  await drag('#view .tb-tile[data-kind="var"][data-soort="dp"]', '#view th[data-vi="0"]', { x: wv - 3, y: 6 });
+  ok((await cur(t)).verschillen.map(v => v.soort).join() === 'd,dp', 'tweede verschil achteraan');
+  await drag('#view th[data-vi="1"]', '#view th[data-vi="0"]', { x: 2, y: 6 });
+  ok((await cur(t)).verschillen.map(v => v.soort).join() === 'dp,d', 'verschillen herschikt door te slepen · ' + (await cur(t)).verschillen.map(v => v.soort));
   ok(await ev(() => !document.querySelector('#view .tb-ins, #view .tb-over')), 'geen invoeglijn meer na het loslaten');
 };
 const APP_P = x =>new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
