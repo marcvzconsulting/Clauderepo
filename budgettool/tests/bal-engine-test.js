@@ -4,6 +4,7 @@ const { chromium } = require('playwright'); const fs = require('fs'), path = req
 const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
 const base = require('./fixtures/baseline-54.json');
 const SAVE54 = fs.readFileSync(path.join(__dirname, 'fixtures/save-54.json'), 'utf8');
+const KOPIE54 = require('./fixtures/save-54-kopie.json'); // 5.4-opslag met een forecast die uit het Budget is gekopieerd
 
 // Elke sectie: async (ev) => [[voorwaarde, label], ...]; ev(fn, arg) draait fn(B, arg) in de pagina met B = window.BT
 const SECTIONS = {
@@ -115,6 +116,23 @@ const SECTIONS = {
       ok(B.hasBal('FC') && B.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5) && B.data.FC.oa['oa-erp'].cls === 'intang', '5.4-opslag: balans aanwezig en sluitend');
       return out;
     }, base);
+  },
+  // een forecast die in 5.4 uit het Budget is gekopieerd: krijgt de verkoop van het Budget, niet die van de forecast
+  async migratie54kopie(ev) {
+    return ev((B, k) => {
+      const out = [], ok = (c, t) => out.push([!!c, t]), id = k.id, D = B.data[id];
+      const nr = B.pl(id).nr, d = nr.map((x, m) => x - k.nr[m]), mx = Math.max(...d.map(Math.abs));
+      ok(B.ver(id) && B.ver(id).from === 'BU' && B.ver(id).kind === 'fc', `${k.naam} uit het Budget geladen`);
+      ok(mx < 0.5, `${k.naam}: netto resultaat per maand gelijk aan 5.4 (max Δ ${mx.toFixed(0)}, jaar Δ ${d.reduce((t, x) => t + x, 0).toFixed(0)})`);
+      const s = B.sales(id);
+      ok(s.length === 1 && s[0].m === 11 && Math.abs(s[0].res - 420000) < 0.5 && D.top.oi[11] === 0, `boekwinst Kluut uit de verkoop van het Budget, niet dubbel (${s.map(x => x.vid + '@' + x.m + ' ' + Math.round(x.res)).join(', ')}; other income dec ${D.top.oi[11]})`);
+      ok(s.every(x => D.fleet[x.vid] && D.fleet[x.vid][1] === x.m), `vlooteinde volgt de verkoop (${s.map(x => JSON.stringify(D.fleet[x.vid])).join(', ')})`);
+      const b = B.bal(id);
+      ok(b.bs.every(x => Math.abs(x.chk) < 0.5) && Math.abs(b.alloc.d) < 0.5, `balans sluit, toewijzing Fleet 0 (toewijzing ${Math.round(b.alloc.d)})`);
+      // de beginbalans en boekwaarden zijn die van het Budget (de bron), passend bij de gekopieerde gegevens
+      ok(JSON.stringify(D.bal.open) === JSON.stringify(B.data.BU.bal.open) && D.vbv['6202'] === B.data.BU.vbv['6202'], 'beginbalans en scheepsboekwaarden van het Budget');
+      return out;
+    }, KOPIE54);
   }
 };
 
@@ -124,7 +142,7 @@ const SECTIONS = {
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext(); await fontroute(ctx);
-    const init = name === 'migratie54' ? SAVE54 : null;
+    const init = { migratie54: SAVE54, migratie54kopie: KOPIE54.save }[name] || null;
     await ctx.addInitScript(s => { try { if (!sessionStorage.getItem('t55')) { localStorage.clear(); if (s) localStorage.setItem('bt-proto-3', s); sessionStorage.setItem('t55', 1); } localStorage.setItem('bt-lang', 'nl'); localStorage.setItem('bt-tour', 'x'); } catch (e) {} }, init);
     const p = await ctx.newPage(), errs = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

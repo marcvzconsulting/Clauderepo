@@ -12,7 +12,8 @@
     'Minimale liquiditeit': 'Minimum liquidity', 'Uit de W&V': 'From the P&L', 'Uit kaart 1 Verkoop van schepen': 'From card 1 Sale of vessels',
     'Stand eind maand; jaarkolom = december': 'Balance at month end; year column = December', 'Positief bedrag; vermindert Mortgage loans': 'Positive amount; reduces Mortgage loans',
     'Positief = uitkering': 'Positive = distribution', 'Positief = kas in, bijvoorbeeld een kapitaalstorting': 'Positive = cash in, for example a capital contribution',
-    'Onderpand en andere kas die niet vrij beschikbaar is': 'Collateral and other cash that is not freely available', 'Buffer die je vrij wilt houden': 'Buffer you want to keep free',
+    'Stand eind maand: onderpand en andere kas die niet vrij beschikbaar is; jaarkolom = december': 'Balance at month end: collateral and other cash that is not freely available; year column = December',
+    'Stand eind maand: buffer die je vrij wilt houden; jaarkolom = december': 'Balance at month end: buffer you want to keep free; year column = December',
     'Gaat naar Fleet en de kasstroom': 'Goes to Fleet and the cash flow', 'dokkosten + vloot + overige activa': 'drydock cost + fleet + other assets',
     'Kas − niet vrij beschikbare kas': 'Cash − restricted cash', 'Free Cash excl. − contingency reserve': 'Free Cash excl. − contingency reserve'
   });
@@ -124,12 +125,12 @@
 
   /* ---------- invoer per maand (kaarten 2–6, één raster) ---------- */
   // Waarden per raster-regel: invoer (FLOWK), standen werkkapitaal (wc_<k>, met ovr = ingevuld in een open maand) en berekende regels.
-  // Balansstanden hebben in de jaarkolom de stand van december.
+  // Balansstanden (ook niet vrij beschikbare kas en contingency reserve, BALROW st) hebben in de jaarkolom de stand van december.
   function gridData(ver) {
     const b = B.bal(ver);
     if (!b) return null;
     const P = B.data[ver].bal, o = { fy: {}, ovr: {} }, put = (k, a, st) => { o[k] = a; o.fy[k] = st ? a[11] : sum(a); };
-    B.FLOWK.forEach(k => put(k, M12.map(m => +((P[k] || [])[m]) || 0)));
+    B.FLOWK.forEach(k => put(k, M12.map(m => +((P[k] || [])[m]) || 0), (A.BALROW[k] || {}).st));
     B.WCK.forEach(k => { put('wc_' + k, b.wc[k].v.slice(), 1); o.ovr['wc_' + k] = M12.map(m => m > b.am && isNum(((P.wc || {})[k] || [])[m])); });
     const pp = b.parts;
     put('dock', pp.dockC.slice()); put('oacap', M12.map(m => pp.oaC.intang[m] + pp.oaC.tang[m])); put('inv', M12.map(m => -b.cf[m].inv));
@@ -178,8 +179,8 @@
       inp('eqo', { f: 'Positief = kas in, bijvoorbeeld een kapitaalstorting' }),
       ro('eq', "Shareholders' equity", { lit: 1, b: 1, f: 'Stand eind maand; jaarkolom = december', fx: m => L(`stand vorige maand + netto resultaat − dividend + overige mutaties = ${F.n(b.bs[m].equity)}`, `previous month + net result − dividend + other changes = ${F.n(b.bs[m].equity)}`) }),
       gh(6, 'Liquiditeit', 'Liquidity', L('De grafiek staat onder dit raster.', 'The chart is below this grid.'), minH),
-      inp('restr', { f: 'Onderpand en andere kas die niet vrij beschikbaar is' }),
-      inp('cont', { f: 'Buffer die je vrij wilt houden' }),
+      inp('restr', { spread: 0, f: 'Stand eind maand: onderpand en andere kas die niet vrij beschikbaar is; jaarkolom = december' }),
+      inp('cont', { spread: 0, f: 'Stand eind maand: buffer die je vrij wilt houden; jaarkolom = december' }),
       ro('cash', 'Total Cash', { lit: 1, b: 1, fav: 1, f: 'Stand eind maand; jaarkolom = december', fx: m => L(`Cash at bank eind ${MND[m]} uit de kasstroom`, `Cash at bank at the end of ${MND[m]} from the cash flow`) }),
       ro('free', 'Free Cash excl. Contingency Reserve', { lit: 1, t: 1, fav: 1, f: 'Kas − niet vrij beschikbare kas', fx: m => `${F.n(b.liq[m].cash)} − ${F.n(b.liq[m].restr)} = ${F.n(b.liq[m].free)}` }),
       ro('freeInc', 'Free Cash incl. Contingency Reserve', { lit: 1, fav: 1, f: 'Free Cash excl. − contingency reserve', fx: m => `${F.n(b.liq[m].free)} − ${F.n(b.liq[m].cont)} = ${F.n(b.liq[m].freeInc)}` })

@@ -56,5 +56,6 @@ R=bal,kas node shot.js   # screenshots op 400/720/1100/1440, licht (NL) en donke
 
 - `fixtures/baseline-54.json` legt het netto resultaat, de EBITDA en de netto-omzet per maand van versie 5.4 vast (`capture-baseline.js`). Daarmee wordt gecontroleerd dat de W&V niet onbedoeld verandert.
 - `fixtures/save-54.json` is een opgeslagen toestand van 5.4, om te testen dat oude opslag goed laadt.
+- `fixtures/save-54-kopie.json` is een opgeslagen toestand van 5.4 met een forecast die uit het Budget is gekopieerd (`capture-54-kopie.js`, eenmalig op de 5.4-app gedraaid), met het netto resultaat per maand van die forecast.
 - `xls6-test.js` gebruikt LibreOffice (`soffice`) en Python om de geëxporteerde formules na te rekenen.
 - Uitvoer (screenshots, Excel- en PowerPoint-bestanden) gaat naar `tests/out/` of naar `$BT_OUT`.

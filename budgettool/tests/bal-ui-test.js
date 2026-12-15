@@ -40,6 +40,31 @@ const SECTIONS = {
     ok(await ev(() => Math.abs(APP.unitDelta('bal', 'FC') - (BT.balClose('FC').cash - BT.balClose('BU').cash)) < 0.5), 'unitDelta = kas eind jaar tegenover de referentie');
   },
   // werkkapitaal: ankers, leeg = berekend (null), tekst geweigerd
+  // niet vrij beschikbare kas en contingency reserve zijn standen: jaarkolom = december, geen jaarbedrag verdelen
+  async standen(t) {
+    const { ev, ok } = t;
+    const num = s => +String(s).replace(/\./g, '').replace(/[^0-9-]/g, '');
+    const fy = k => ev(k => { const td = document.querySelector(`#view td.fy[data-k="${k}"]`), c = td && td.closest('tr').nextElementSibling; return { own: td ? td.textContent : null, cmp: c && c.classList.contains('cmpr') ? c.querySelector('td.fy').textContent : null }; }, k);
+    for (const k of ['restr', 'cont']) {
+      const y = await fy(k), want = await ev(k => [BT.bal('FC').liq[11][k], BT.bal('BU').liq[11][k]], k);
+      ok(num(y.own) === Math.round(want[0]) && (y.cmp == null || num(y.cmp) === Math.round(want[1])), `${k}: jaarkolom = stand december (${y.own} / ${y.cmp}; verwacht ${want.map(Math.round).join(' / ')})`);
+    }
+    await t.click('#view button.rowm[data-k="restr"]');
+    const items = await ev(() => [...document.querySelectorAll('#pop [data-a]')].map(b => b.dataset.a));
+    ok(items.length && !items.includes('spread'), 'niet vrij beschikbare kas: geen "Jaarbedrag verdelen" (' + items.join(', ') + ')');
+    await ev(() => { document.getElementById('pop').hidden = true; });
+    await t.click('#view button.rowm[data-k="capex"]');
+    ok(await ev(() => !!document.querySelector('#pop [data-a="spread"]')), 'investeringen: wel "Jaarbedrag verdelen"');
+    await ev(() => { document.getElementById('pop').hidden = true; });
+    // Status & verschillen: jaar = stand december
+    const r0 = await ev(() => BT.data.FC.bal.restr[11]);
+    await t.setCell('restr', 11, '2.500.000');
+    await ev(() => { location.hash = '#status'; }); await t.p.waitForTimeout(400);
+    await ev(() => { const el = document.createElement('button'); el.dataset.act = 'stu'; el.dataset.u = 'bal'; document.querySelector('#view').appendChild(el); el.click(); }); await t.p.waitForTimeout(300);
+    if (await t.p.$('[data-act="sxgall"][data-v="1"]')) await t.click('[data-act="sxgall"][data-v="1"]');
+    const row = await ev(() => { const r = [...document.querySelectorAll('#view tr.sdrow')].find(x => /Niet vrij beschikbare kas/.test(x.querySelector('th').textContent)); return r ? [...r.querySelectorAll('td')].map(x => x.textContent.trim()) : null; });
+    ok(row && num(row[1]) === r0 && num(row[2]) === 2500000, `Status & verschillen: jaar = stand december (${row && row.slice(1, 4).join(' | ')})`);
+  },
   async werkkapitaalAnkers(t) {
     const { ev, ok, setCell } = t;
     await setCell('wc:trrec', 5, '12.000.000'); await setCell('wc:trrec', 11, '13.200.000');

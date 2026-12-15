@@ -445,10 +445,10 @@ window.APP = (() => {
     }
     return out;
   }
-  // Regels van Balans & kasstroom (invoer); de regelnamen van het werkkapitaal zijn de Engelse balansregels
+  // Regels van Balans & kasstroom (invoer); de regelnamen van het werkkapitaal zijn de Engelse balansregels. st = stand (jaar = december)
   const BALROW = {
     capex: { k: 'capex', l: 'Nieuwbouw en overige vlootinvesteringen', u: 'USD' }, repay: { k: 'repay', l: 'Aflossing', u: 'USD' }, loan: { k: 'loan', l: 'Nieuwe leningen', u: 'USD' },
-    div: { k: 'div', l: 'Dividend', u: 'USD' }, eqo: { k: 'eqo', l: 'Overige mutaties eigen vermogen', u: 'USD', neg: 1 }, restr: { k: 'restr', l: 'Niet vrij beschikbare kas', u: 'USD' }, cont: { k: 'cont', l: 'Contingency reserve', u: 'USD' }
+    div: { k: 'div', l: 'Dividend', u: 'USD' }, eqo: { k: 'eqo', l: 'Overige mutaties eigen vermogen', u: 'USD', neg: 1 }, restr: { k: 'restr', l: 'Niet vrij beschikbare kas', u: 'USD', st: 1 }, cont: { k: 'cont', l: 'Contingency reserve', u: 'USD', st: 1 }
   };
   B.WCK.forEach(k => { BALROW['wc:' + k] = { k, l: (B.BSL.find(r => r.k === k) || {}).l || k, u: 'USD', lit: 1, ov: 1 }; });
   // Gegevens van een dokregel of activum, ook als hij in de bekeken versie niet (meer) bestaat

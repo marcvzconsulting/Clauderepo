@@ -294,14 +294,23 @@
     Object.entries(A.sale || {}).forEach(([id, x]) => { if (x && x.m <= am) D.sale[id] = clone(x); });
   }
   // Opslag van vóór 5.5 (zonder balans): de boekwinst op Kluut stond met de hand bij other income en komt nu uit de verkoop;
-  // eigen versies krijgen de verkopen, scheepsboekwaarden en balansinvoer van de seed van hun soort.
+  // eigen versies krijgen de verkopen, scheepsboekwaarden en balansinvoer van de seed waar ze van afstammen (de bron volgen tot
+  // FC of BU: een forecast uit het Budget krijgt de verkoop van het Budget); zonder bron die van hun soort. Een forecast uit het
+  // Budget houdt zo de beginbalans en boekwaarden van het Budget en zijn W&V blijft gelijk aan 5.4; actuals opnieuw laden (syncAct)
+  // zet de actualmaanden daarna op de administratie, zoals bij een nieuwe forecast uit het Budget.
   // o: { old (opgeslagen zonder bal), seedOa (de overige activa van de seed vóór het laden), synced }
-  const OLDOI = { fc: [8, 160000], bu: [11, 420000] };
+  const OLDOI = { FC: [8, 160000], BU: [11, 420000] };
+  function seedOf(id) {
+    const seen = new Set();
+    let v = B.ver(id);
+    while (v && v.id !== 'FC' && v.id !== 'BU' && v.from && !seen.has(v.id)) { seen.add(v.id); v = B.ver(v.from); }
+    return v && (v.id === 'FC' || v.id === 'BU') ? v.id : B.ver(id).kind === 'bu' ? 'BU' : 'FC';
+  }
   // Een budget voor een volgend jaar (uit een gecombineerde ronde) krijgt de beginbalans uit zijn bronforecast, zoals bij het aanmaken.
   function balMigrate(id, o = {}) {
     const D = data[id], v = B.ver(id);
     if (!D || !v || v.kind === 'ac') return;
-    const S = v.kind === 'bu' ? data.BU : data.FC, y0 = (v.jaar || 2027) === 2027, src = !y0 && hasBal(v.from) ? data[v.from] : null;
+    const sk = seedOf(id), S = data[sk], y0 = (v.jaar || 2027) === 2027, src = !y0 && hasBal(v.from) ? data[v.from] : null;
     Object.entries(D.oa || {}).forEach(([oid, r]) => {
       if (!r || r.cls) return;
       const s = src ? (src.oa || {})[oid] : (o.seedOa || {})[oid] || (S.oa || {})[oid], n = a => sum((a || []).map(x => +x || 0));
@@ -309,8 +318,11 @@
       r.bv = !s ? 0 : src ? (+s.bv || 0) + n(s.cap) - n(s.dep) : +s.bv || 0;
     });
     if (o.old || !D.bal) {
-      if (y0 && !Object.keys(D.sale || {}).length && id !== 'FC' && id !== 'BU') { D.sale = clone(S.sale); D.vbv = clone(S.vbv); D.fleet0 = clone(S.fleet0); }
-      const [mo, x] = OLDOI[v.kind] || [];
+      if (y0 && !Object.keys(D.sale || {}).length && id !== 'FC' && id !== 'BU') {
+        D.sale = clone(S.sale); D.vbv = clone(S.vbv); D.fleet0 = clone(S.fleet0);
+        Object.values(D.sale).forEach(x => { if (x) D.fleet[x.vid] = B.fleetFor(id, x.vid, x.m); });
+      }
+      const [mo, x] = OLDOI[sk] || [];
       if (y0 && Object.values(D.sale || {}).some(s => s.m === mo) && D.top && D.top.oi && D.top.oi[mo] === x) D.top.oi[mo] = 0;
       if (!D.bal || !D.bal.open) { if (src) { D.bal = clone(src.bal); balNext(D, v.from); } else D.bal = clone(S.bal); }
     }
