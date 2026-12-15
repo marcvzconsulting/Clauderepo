@@ -105,3 +105,6 @@
   .ps-panel{padding:1.2cqw}}
 .pe-h1 .info{font:600 12px/1 var(--num);width:22px;height:22px;vertical-align:.35em}
 .pe-dlw{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+/* 5.6: eigen tabel — waarschuwing als de tabel niet op de slide past, en de badge in de slidelijst */
+.pe-warn{margin:0 0 8px;padding:6px 10px;border-radius:6px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+.pe-fitb{flex:none;align-self:center;margin-left:auto}

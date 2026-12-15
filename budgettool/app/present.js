@@ -398,6 +398,15 @@
         };
       }
     },
+    eigen: {
+      n: ['Eigen tabel', 'Custom table'],
+      // Een tabel uit Tabellen bouwen (bt-tab-1); sl.tab = tabel-id. Verwijderde tabel: data.gone, de slide gaat niet mee in de download.
+      build(c, v, sl) {
+        const TB = A.TB, def = TB && sl && sl.tab ? TB.get(sl.tab) : null;
+        if (!def) return { title: L('Eigen tabel', 'Custom table'), sub: '', bullets: [], data: { gone: true } };
+        return { title: def.kop[0] || def.naam, sub: '', bullets: [], data: { grid: TB.resolve(def), def } };
+      }
+    },
     tekst: {
       n: ['Vrije tekst', 'Free text'],
       build(c, v) {
@@ -420,7 +429,7 @@
   /* ---------- deck-toestand ---------- */
   let D = null, saveT = 0;
   const uid = () => Math.random().toString(36).slice(2, 8);
-  const mk = (type, v) => ({ id: uid(), type, on: true, title: null, bullets: null, v });
+  const mk = (type, v, tab) => ({ id: uid(), type, on: true, title: null, bullets: null, v, ...(tab ? { tab } : {}) });
   const newDeck = k => TPL[k].s.map(t => mk(t, k));
   function loadD() {
     if (D) return;
@@ -429,7 +438,7 @@
       if (x && x.v === 1 && TPL[x.tpl] && x.decks && typeof x.decks === 'object') {
         Object.keys(x.decks).forEach(k => {
           if (!TPL[k] || !Array.isArray(x.decks[k])) { delete x.decks[k]; return; }
-          x.decks[k] = x.decks[k].filter(s => s && T[s.type]).map(s => ({ id: String(s.id || uid()), type: s.type, on: s.on !== false, title: typeof s.title === 'string' ? s.title : null, bullets: Array.isArray(s.bullets) ? s.bullets.map(String) : null, v: TPL[s.v] ? s.v : k }));
+          x.decks[k] = x.decks[k].filter(s => s && T[s.type]).map(s => ({ id: String(s.id || uid()), type: s.type, on: s.on !== false, title: typeof s.title === 'string' ? s.title : null, bullets: Array.isArray(s.bullets) ? s.bullets.map(String) : null, v: TPL[s.v] ? s.v : k, ...(typeof s.tab === 'string' ? { tab: s.tab } : {}) }));
         });
         D = { v: 1, tpl: x.tpl, decks: x.decks, cur: Math.max(0, +x.cur || 0), v55: x.v55 ? 1 : 0 };
       }
@@ -453,8 +462,18 @@
   const deck = () => { loadD(); return D.decks[D.tpl]; };
 
   function resolve(sl, c) {
-    const a = T[sl.type].build(c, sl.v || D.tpl);
-    return { sl, type: sl.type, auto: a, title: sl.title != null ? sl.title : a.title, bullets: sl.bullets != null ? sl.bullets : a.bullets, sub: a.sub || '', data: a.data || {} };
+    const a = T[sl.type].build(c, sl.v || D.tpl, sl);
+    const r = { sl, type: sl.type, auto: a, title: sl.title != null ? sl.title : a.title, bullets: sl.bullets != null ? sl.bullets : a.bullets, sub: a.sub || '', data: a.data || {} };
+    if (sl.type === 'eigen' && r.data.grid) { r.bullets = r.bullets.slice(0, 4); r.box = r.bullets.length ? BX.main : BX.full; r.fit = A.TB.fit(r.data.grid, r.box); }
+    return r;
+  }
+  // Waarschuwing als een eigen tabel zelfs bij 6 pt niet in het vak past (de download maakt hem toch)
+  function fitWarn(r) {
+    if (!r || !r.fit || (!r.fit.over.rows && !r.fit.over.cols)) return '';
+    const n = r.fit.n, parts = [];
+    if (r.fit.over.rows) parts.push(L(`${n.rows} regels (er passen er ${n.maxRows})`, `${n.rows} rows (${n.maxRows} fit)`));
+    if (r.fit.over.cols) parts.push(L(`${n.cols} kolommen`, `${n.cols} columns`));
+    return L(`Deze tabel past niet op de slide, ook niet bij 6 pt: ${parts.join(' en ')}. De download maakt de tabel toch; maak hem kleiner in Tabellen bouwen.`, `This table does not fit on the slide, even at 6 pt: ${parts.join(' and ')}. The download still creates the table; make it smaller in Build tables.`);
   }
   const footTxt = c => L(`Fictieve cijfers · Budgettool prototype · ${c.vn}`, `Fictitious figures · Budget tool prototype · ${c.vn}`);
 
@@ -574,7 +593,12 @@
     kasstroom: r => H`${tblHTML(r.data, [0.5, 1.75, 12.33, 3.75])}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
     afwijkingen: r => H`${r.data.n ? tblHTML(r.data, [0.5, 1.75, 12.33, 3.75]) : H`<div class="ps-empty" style="${bxs([0.5, 1.75, 12.33, 3.75])};${fs(16)}">${L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.')}</div>`}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
     scenario: r => H`${hbarSVG(torItems(r.data.t), BX.main, TOL, L('Tornado: effect per aanname op het netto resultaat', 'Tornado: effect of each assumption on net result'), [[L('Ongunstige kant', 'Unfavourable side'), C.red], [L('Gunstige kant', 'Favourable side'), C.blue]])}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
-    tekst: r => bulHTML(r.bullets, BX.full, 22, 12)
+    tekst: r => bulHTML(r.bullets, BX.full, 22, 12),
+    eigen: r => {
+      if (r.data.gone) return H`<div class="ps-empty" style="${bxs([0.5, 2.5, 12.33, 2])};${fs(18)}">${L('Tabel bestaat niet meer. Kies een andere tabel of verwijder deze slide.', 'The table no longer exists. Choose another table or remove this slide.')}</div>`;
+      const b = r.box, f = r.fit, w = Math.min(b[2], f.colW.reduce((a, x) => a + x, 0));
+      return H`<div class="ps-tbw" style="${bxs([b[0], b[1], w, b[3]])}">${A.TB.html(r.data.grid, { pt: f.pt, colW: f.colW, rowH: f.rowH })}</div>${r.bullets.length ? bulHTML(r.bullets, BX.side, 15, 10, 1) : ''}`;
+    }
   };
   const kpiBox = i => { const w = (12.33 - 0.5) / 3; return [0.5 + (i % 3) * (w + 0.25), 1.75 + Math.floor(i / 3) * 1.65, w, 1.45]; };
 
@@ -627,7 +651,7 @@
           <section class="card pe-list" aria-labelledby="pe-lh"><h2 id="pe-lh">${L('Slides', 'Slides')}</h2><p class="sub">${L('Vink uit wat niet mee moet. Sleep een slide of gebruik de pijltjes om de volgorde te wijzigen.', 'Untick what should be left out. Drag a slide or use the arrows to change the order.')}</p>
             <ol class="pe-ol">${rs.map((r, i) => H`<li class="pe-it${i === D.cur ? ' cur' : ''}${r.sl.on ? '' : ' off'}" draggable="true" data-i="${i}">
               <input type="checkbox" data-chg="peOn" data-i="${i}"${r.sl.on ? raw(' checked') : ''} aria-label="${L('Opnemen in presentatie', 'Include in presentation')}: ${typeName(r.type)}">
-              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span></button>
+              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span>${fitWarn(r) ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Past niet', 'Does not fit')}</span></span>` : r.data.gone ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Tabel weg', 'Table gone')}</span></span>` : ''}</button>
               <span class="pe-mv"><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="-1" data-k="pe" data-m="u${i}" aria-label="${L('Omhoog', 'Move up')}: ${typeName(r.type)}"${i === 0 ? raw(' disabled') : ''}>↑</button><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="1" data-k="pe" data-m="d${i}" aria-label="${L('Omlaag', 'Move down')}: ${typeName(r.type)}"${i === rs.length - 1 ? raw(' disabled') : ''}>↓</button><button type="button" class="btn sm" data-act="peDel" data-i="${i}" aria-label="${L('Verwijderen', 'Remove')}: ${typeName(r.type)}">×</button></span></li>`)}</ol>
             <div class="pe-add"><label for="pe-addsel">${L('Slide toevoegen', 'Add slide')}</label><select id="pe-addsel">${Object.keys(T).map(t => H`<option value="${t}">${typeName(t)}</option>`)}</select><button type="button" class="btn sm" data-act="peAdd">${L('Toevoegen', 'Add')}</button></div>
           </section>
@@ -635,13 +659,16 @@
             <section class="card pe-pv" aria-labelledby="pe-ph">
               <div class="pe-bar"><h2 id="pe-ph">${cur ? (num[D.cur] ? L(`Slide ${num[D.cur]} van ${nOn}`, `Slide ${num[D.cur]} of ${nOn}`) : L('Slide staat uit', 'Slide is switched off')) : L('Voorbeeld', 'Preview')}</h2>
                 <span class="acts"><button type="button" class="btn sm" data-act="peSel" data-i="${D.cur - 1}" data-k="pe" data-m="prev" aria-label="${L('Vorige slide', 'Previous slide')}"${D.cur <= 0 ? raw(' disabled') : ''}>←</button><button type="button" class="btn sm" data-act="peSel" data-i="${D.cur + 1}" data-k="pe" data-m="next" aria-label="${L('Volgende slide', 'Next slide')}"${D.cur >= rs.length - 1 ? raw(' disabled') : ''}>→</button></span></div>
+              ${fitWarn(cur) ? H`<p class="pe-warn" role="status">${fitWarn(cur)}</p>` : ''}
               <div id="pe-prev" class="pe-prev${cur && !cur.sl.on ? ' is-off' : ''}">${slideHTML(cur, num[D.cur], c)}</div>
               <p class="note">${L('Voorbeeld van de PowerPoint-slide. In de download zijn grafieken en tabellen echte PowerPoint-objecten.', 'Preview of the PowerPoint slide. In the download, charts and tables are real PowerPoint objects.')}</p>
             </section>
             ${cur ? H`<section class="card pe-ed" aria-labelledby="pe-eh"><h2 id="pe-eh">${L('Tekst van deze slide', 'Text of this slide')}</h2>
+              ${cur.type === 'eigen' ? H`<div class="pe-f"><div class="pe-fh"><label for="pe-tab">${L('Tabel', 'Table')}</label><a href="#tabellen" data-act="peTabEdit">${L('Bewerken in Tabellen bouwen', 'Edit in Build tables')}</a></div>
+                <select id="pe-tab" data-chg="peTab">${cur.data.gone ? H`<option value="" selected>${L('— tabel bestaat niet meer —', '— table no longer exists —')}</option>` : ''}${A.TB.all().map(d => H`<option value="${d.id}"${d.id === cur.sl.tab ? raw(' selected') : ''}>${d.naam}</option>`)}</select></div>` : ''}
               <div class="pe-f"><div class="pe-fh"><label for="pe-t">${cur.type === 'titel' ? L('Titel', 'Title') : L('Titel: de boodschap van de slide', 'Title: the message of the slide')}</label><span id="pe-tb" class="pe-badge">${badge('title', cur)}</span></div>
                 <input id="pe-t" type="text" data-inp="peT" value="${cur.title}" autocomplete="off"></div>
-              <div class="pe-f"><div class="pe-fh"><label for="pe-b">${cur.type === 'titel' ? L('Ondertitel (één regel per regel)', 'Subtitle (one line per line)') : L('Toelichting (één punt per regel, maximaal 6)', 'Commentary (one point per line, up to 6)')}</label><span id="pe-bb" class="pe-badge">${badge('bullets', cur)}</span></div>
+              <div class="pe-f"><div class="pe-fh"><label for="pe-b">${cur.type === 'titel' ? L('Ondertitel (één regel per regel)', 'Subtitle (one line per line)') : cur.type === 'eigen' ? L('Toelichting (maximaal 4 punten; leeg = tabel over de volle breedte)', 'Commentary (up to 4 points; empty = full-width table)') : L('Toelichting (één punt per regel, maximaal 6)', 'Commentary (one point per line, up to 6)')}</label><span id="pe-bb" class="pe-badge">${badge('bullets', cur)}</span></div>
                 <textarea id="pe-b" data-inp="peB" rows="6">${cur.bullets.join('\n')}</textarea></div>
               <p class="note">${L('Automatische tekst wordt uit de cijfers gemaakt en verandert mee met versie en periode. Zodra je iets aanpast, blijft jouw tekst staan; met "Herstel automatische tekst" ga je terug.', 'Automatic text is created from the figures and follows the version and period. Once you edit it, your text is kept; "Restore automatic text" takes you back.')}</p>
             </section>` : ''}
@@ -686,7 +713,13 @@
     if (D.cur >= dk.length) D.cur = Math.max(0, dk.length - 1); else if (i < D.cur) D.cur--;
     saveD(); A.toast(L(`Slide "${typeName(s.type)}" verwijderd`, `Slide "${typeName(s.type)}" removed`)); A.render(true);
   };
-  ACT.peAdd = () => { const t = ($('#pe-addsel') || {}).value; if (!T[t]) return; const dk = deck(), at = dk.length ? D.cur + 1 : 0; dk.splice(at, 0, mk(t, D.tpl)); D.cur = at; saveD(); A.render(true); };
+  ACT.peAdd = () => {
+    const t = ($('#pe-addsel') || {}).value; if (!T[t]) return;
+    const dk = deck(), at = dk.length ? D.cur + 1 : 0, tabs = t === 'eigen' ? A.TB.all() : [], tab = tabs.length ? (A.TB.get(S.tb && S.tb.cur) || tabs[0]).id : undefined;
+    dk.splice(at, 0, mk(t, D.tpl, tab)); D.cur = at; saveD(); A.render(true);
+  };
+  CHGH.peTab = el => { const s = deck()[D.cur]; if (!s || !A.TB.get(el.value)) return; s.tab = el.value; s.title = null; saveD(); A.render(true); };
+  ACT.peTabEdit = () => { const s = deck()[D.cur]; if (s && A.TB.get(s.tab)) { S.tb.cur = s.tab; S.tb.sel = null; } location.hash = '#tabellen'; };
   CHGH.peOn = el => { const s = deck()[+el.dataset.i]; if (!s) return; s.on = el.checked; saveD(); A.render(true); };
   ACT.peTpl = el => { const k = el.dataset.v; if (!TPL[k]) return; D.tpl = k; if (!D.decks[k]) D.decks[k] = newDeck(k); D.cur = 0; saveD(); A.render(true); };
   ACT.peReset = async () => {
@@ -700,21 +733,23 @@
     const dk = deck(), s = dk[D.cur]; if (!s) return;
     const c = ctx(), r = resolve(s, c), num = numbers(dk);
     const pv = $('#pe-prev'); if (pv) pv.innerHTML = slideHTML(r, num[D.cur], c).s;
+    const pw = $('#view .pe-warn'), wt = fitWarn(r);
+    if (pw && !wt) pw.remove(); else if (pw) pw.textContent = wt; else if (wt && pv) pv.insertAdjacentHTML('beforebegin', H`<p class="pe-warn" role="status">${wt}</p>`.s);
     const li = $(`.pe-it[data-i="${D.cur}"] .pe-tx span`); if (li) li.textContent = r.title;
     const tb = $('#pe-tb'); if (tb) tb.innerHTML = badge('title', r).s;
     const bb = $('#pe-bb'); if (bb) bb.innerHTML = badge('bullets', r).s;
   }
-  CHGH.peT = el => { const s = deck()[D.cur]; if (!s) return; const a = T[s.type].build(ctx(), s.v || D.tpl); s.title = el.value === a.title ? null : el.value; saveSoon(); refresh(); };
+  CHGH.peT = el => { const s = deck()[D.cur]; if (!s) return; const a = T[s.type].build(ctx(), s.v || D.tpl, s); s.title = el.value === a.title ? null : el.value; saveSoon(); refresh(); };
   CHGH.peB = el => {
     const s = deck()[D.cur]; if (!s) return;
-    const a = T[s.type].build(ctx(), s.v || D.tpl), lines = el.value.split('\n').map(x => x.trim()).filter(Boolean);
+    const a = T[s.type].build(ctx(), s.v || D.tpl, s), lines = el.value.split('\n').map(x => x.trim()).filter(Boolean);
     s.bullets = lines.join('\n') === a.bullets.join('\n') ? null : lines; saveSoon(); refresh();
   };
 
   /* ---------- presenteren ---------- */
   ACT.peShow = el => {
     MEMO = {};
-    const c = ctx(), dk = deck(), list = dk.filter(s => s.on).map(s => resolve(s, c));
+    const c = ctx(), dk = deck(), list = dk.filter(s => s.on).map(s => resolve(s, c)).filter(r => !r.data.gone);
     if (!list.length) { A.toast(L('Zet eerst minstens één slide aan.', 'Switch on at least one slide first.')); return; }
     let i = Math.max(0, dk.slice(0, D.cur + 1).filter(s => s.on).length - 1);
     const ov = document.createElement('div');
@@ -759,11 +794,12 @@
     balans: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
     kasstroom: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
     afwijkingen: r => r.data.rows.map(x => x.c.map(y => y[0]).join(' · ')),
-    scenario: r => r.data.t.dr.map(d => `${d.l}: ${F.dm(d.lo)} / ${F.dm(d.hi)}`)
+    scenario: r => r.data.t.dr.map(d => `${d.l}: ${F.dm(d.lo)} / ${F.dm(d.hi)}`),
+    eigen: r => A.TB.tsv(r.data.grid).split('\n')
   };
   function outline() {
     MEMO = {};
-    const c = ctx(), list = deck().filter(s => s.on).map(s => resolve(s, c));
+    const c = ctx(), list = deck().filter(s => s.on).map(s => resolve(s, c)).filter(r => !r.data.gone);
     const parts = list.map((r, i) => [`${i + 1}. ${r.title}`, r.sub ? `   ${r.sub}` : '', ...r.bullets.map(b => `   • ${b}`), ...(EXTRA[r.type] ? EXTRA[r.type](r).map(x => `     ${x}`) : [])].filter(Boolean).join('\n'));
     return `${tplName(D.tpl)} · ${c.vn}\n${footTxt(c)}\n\n${parts.join('\n\n')}\n`;
   }
@@ -867,6 +903,7 @@
       pBul(sl, r.bullets, BX.side, 15, 10, 1);
     },
     balans(p, sl, r) { pTable(sl, r.data, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
+    eigen(p, sl, r) { A.TB.pptx(sl, r.data.grid, r.box, r.fit); if (r.bullets.length) pBul(sl, r.bullets, BX.side, 15, 10, 1); },
     kasstroom(p, sl, r) { pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]); pBul(sl, r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10); },
     afwijkingen(p, sl, r) {
       if (r.data.n) pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]);
@@ -884,7 +921,7 @@
     }
   };
   // Momentopname bij de klik: wat je ziet is wat je downloadt, ook als je tijdens het laden verder klikt
-  function snapshot() { MEMO = {}; const c = ctx(); return { c, tpl: D.tpl, list: deck().filter(s => s.on).map(s => resolve(s, c)) }; }
+  function snapshot() { MEMO = {}; const c = ctx(); return { c, tpl: D.tpl, list: deck().filter(s => s.on).map(s => resolve(s, c)).filter(r => !r.data.gone) }; }
   async function buildPptx(Pptx, snap) {
     const { c, list, tpl } = snap, p = new Pptx();
     p.layout = 'LAYOUT_WIDE';
@@ -935,6 +972,7 @@
     const ts = testSave(), cp = ts ? null : getCap(); // de capability wordt pas nu (of bij het openen van dit scherm) opgevraagd
     if (!deck().some(s => s.on)) { setMsg(L('Zet eerst minstens één slide aan.', 'Switch on at least one slide first.'), 'err'); return; }
     const snap = snapshot();
+    if (!snap.list.length) { setMsg(L('Er is geen slide om te downloaden: de eigen tabellen bestaan niet meer.', 'There is no slide to download: the custom tables no longer exist.'), 'err'); return; }
     busy = true; MSG = { t: L('PowerPoint wordt gemaakt…', 'Creating PowerPoint…'), k: '' }; syncDl();
     try {
       const Pptx = await loadLib(), { blob, n } = await buildPptx(Pptx, snap), fn = fileName(snap);

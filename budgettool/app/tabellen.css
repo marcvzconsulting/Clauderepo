@@ -91,3 +91,6 @@ table.tb thead.tb-over th:not(.tb-gap),table.tb tbody.tb-over tr.tb-ph td{outlin
   .tb-pal.on .tb-pals{margin-top:8px}
   .tbp .tb-bar .fld,.tbp .tb-bar .fld select{width:100%;min-width:0}
 }
+/* slide: lege kolom en totaallijn volgen de maten van de PowerPoint-tabel (breedte uit colgroup, 0,75 pt boven en 1,5 pt onder) */
+table.tb.tb-sl th.tb-gap,table.tb.tb-sl td.tb-gap{width:auto;min-width:0;max-width:none}
+table.tb.tb-sl tr.tb-total td:not(.tb-gap){border-top:max(1px,.078cqw) solid #000;border-bottom:max(1px,.156cqw) solid #000}

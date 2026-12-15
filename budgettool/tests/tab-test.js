@@ -2,6 +2,13 @@
 // Gebruik: node tab-test.js [sectie ...]
 const { chromium } = require('playwright');
 const fontroute = require('./lib/fontroute'), serve = require('./lib/serve');
+const fs = require('fs'), path = require('path'), JSZip = require('jszip'), P = require('./lib/paths');
+const OUT = P.out('out-tab');
+const fresh = re => { fs.readdirSync(OUT).filter(f => re.test(f)).forEach(f => fs.unlinkSync(path.join(OUT, f))); };
+const waitFile = async (p, re) => { for (let i = 0; i < 300; i++) { const f = fs.readdirSync(OUT).find(x => re.test(x)); if (f) return path.join(OUT, f); await p.waitForTimeout(50); } return null; };
+// alle slide-XML van een pptx, in volgorde
+const slidesXml = async file => { const z = await JSZip.loadAsync(fs.readFileSync(file)), n = Object.keys(z.files).filter(f => /^ppt\/slides\/slide\d+\.xml$/.test(f)).length, out = []; for (let i = 1; i <= n; i++) out.push(await z.file(`ppt/slides/slide${i}.xml`).async('string')); return out; };
+const xmlText = x => (x.match(/<a:t>[^<]*<\/a:t>/g) || []).map(y => y.slice(5, -6)).join(' ');
 
 const SECTIONS = {
   // waarden: elke cel = mv() of B.bal(), Δ en Δ %, @ver/@cmp, onbekende versie
@@ -232,7 +239,80 @@ SECTIONS.slepen = async t => {
   ok((await cur(t)).verschillen.map(v => v.soort).join() === 'dp,d', 'verschillen herschikt door te slepen · ' + (await cur(t)).verschillen.map(v => v.soort));
   ok(await ev(() => !document.querySelector('#view .tb-ins, #view .tb-over')), 'geen invoeglijn meer na het loslaten');
 };
-const APP_P = x =>new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
+// presentatie: een eigen-tabelslide toevoegen en een tabel kiezen
+const addEigen = async (t, id) => {
+  await t.go('presentatie');
+  await t.p.selectOption('#pe-addsel', 'eigen'); await t.click('[data-act="peAdd"]');
+  if (id) { await t.p.selectOption('#pe-tab', id); await t.p.waitForTimeout(250); }
+};
+const download = async t => {
+  fresh(/\.pptx$/);
+  await t.click('#pe-dl');
+  await t.p.waitForFunction(() => /\b(ok|err)\b/.test(document.querySelector('#pe-msg').className), null, { timeout: 30000 });
+  return { f: await waitFile(t.p, /\.pptx$/), msg: await t.ev(() => document.querySelector('#pe-msg').className + ' · ' + document.querySelector('#pe-msg').textContent) };
+};
+SECTIONS.slide = async t => {
+  const { ev, ok, p } = t;
+  await addEigen(t);
+  const opts = await ev(() => [...document.querySelectorAll('#pe-tab option')].map(o => o.value).join());
+  ok(['vb-wv', 'vb-bs', 'vb-cf', 'vb-hire'].every(x => opts.includes(x)), 'keuzelijst #pe-tab met de vier voorbeelden · ' + opts);
+  await p.selectOption('#pe-tab', 'vb-bs'); await p.waitForTimeout(250);
+  const r = await ev(() => ({ tb: !!document.querySelector('#pe-prev table.tb'), txt: document.querySelector('#pe-prev').textContent, t: document.querySelector('#pe-prev .ps-t').textContent, link: (document.querySelector('.pe-ed a[href="#tabellen"]') || {}).textContent || '', name: document.querySelector('.pe-it.cur .pe-tx b').textContent }));
+  const want = await ev(() => { const d = APP.TB.get('vb-bs'); return d.kop[0] || d.naam; });
+  ok(r.tb && /Cash at bank/.test(r.txt) && r.t === want && r.name === 'Eigen tabel', 'voorbeeld toont de tabel in huisstijl met de tabeltitel · ' + r.t);
+  ok(/Bewerken in Tabellen bouwen/.test(r.link), 'link Bewerken in Tabellen bouwen');
+  ok(await ev(() => JSON.parse(localStorage.getItem('bt-deck-1')).decks.maand.some(s => s.type === 'eigen' && s.tab === 'vb-bs')), 'de slide bewaart de gekozen tabel');
+  // toelichting: tabel links, toelichting rechts
+  await p.fill('#pe-b', 'Punt een\nPunt twee'); await p.waitForTimeout(250);
+  ok(await ev(() => !!document.querySelector('#pe-prev .ps-panel') && document.querySelector('#pe-prev .ps-tbw').getBoundingClientRect().width < document.querySelector('#pe-prev .ps').getBoundingClientRect().width * 0.62), 'met toelichting: tabel links, toelichting rechts');
+  await t.click('.pe-ed a[href="#tabellen"]'); await p.waitForTimeout(250);
+  ok(await ev(() => APP.S.route === 'tabellen' && APP.S.tb.cur === 'vb-bs'), 'de link opent de gekozen tabel in Tabellen bouwen');
+};
+SECTIONS.pptx = async t => {
+  const { ok } = t;
+  await addEigen(t, 'vb-bs');
+  await t.p.selectOption('#pe-addsel', 'eigen'); await t.click('[data-act="peAdd"]'); await t.p.selectOption('#pe-tab', 'vb-wv'); await t.p.waitForTimeout(250);
+  const { f, msg } = await download(t);
+  ok(f && /ok/.test(msg), 'pptx gemaakt · ' + msg);
+  if (!f) return;
+  const xs = await slidesXml(f), x = xs.find(s => /Cash at bank/.test(xmlText(s)) && /<a:tbl>/.test(s) && /1F70C1/.test(s)) || '';
+  ok(x, 'slide met de eigen tabel (Cash at bank) als echte tabel');
+  ok(/srgbClr val="1F70C1"/.test(x) && /srgbClr val="BDD7EE"/.test(x), 'kopkleur 1F70C1 en subtotaal BDD7EE');
+  const xw = xs.find(s => /<a:tbl>/.test(s) && /Netto resultaat/.test(xmlText(s)) && /1F70C1/.test(s)) || '';
+  ok(/gridSpan="\d+"/.test(xw), 'samengevoegde groepskop in de W&V-tabel (gridSpan)');
+  ok(/typeface="Calibri"/.test(x), 'Calibri in de tabel');
+  ok(!/C4320A/.test(x), 'geen rood in de tabel');
+};
+SECTIONS.tegroot = async t => {
+  const { ev, ok } = t;
+  await ev(() => {
+    const TB = APP.TB, w = TB.get('vb-wv');
+    TB.put({ id: 'breed', naam: 'Breed', kop: ['Breed'], kopRegels: 3, filter: 'all', kolommen: Array.from({ length: 40 }, (_, i) => ({ id: 'c' + i, ver: 'FC', per: 'm' + (i % 12) })), verschillen: [], regels: w.regels.slice(0, 3) });
+    TB.put({ id: 'lang', naam: 'Lang', kop: ['Lang'], kopRegels: 2, filter: 'all', kolommen: [{ id: 'a', ver: 'FC', per: 'FY' }], verschillen: [], regels: Array.from({ length: 80 }, () => ({ bron: 'pl', k: 'ebitda' })) });
+  });
+  await addEigen(t, 'lang');
+  let r = await ev(() => ({ w: (document.querySelector('#view .pe-warn') || {}).textContent || '', b: (document.querySelector('.pe-it.cur .pe-badge') || {}).textContent || '' }));
+  ok(/past niet/i.test(r.w) && /80 regels/.test(r.w), 'voorbeeld waarschuwt: past niet, 80 regels · ' + r.w);
+  ok(/past niet/i.test(r.b), 'badge bij de slide · ' + r.b);
+  await t.p.selectOption('#pe-tab', 'breed'); await t.p.waitForTimeout(250);
+  r = await ev(() => (document.querySelector('#view .pe-warn') || {}).textContent || '');
+  ok(/past niet/i.test(r) && /40 kolommen/.test(r), 'te breed: past niet, 40 kolommen · ' + r);
+  const fv = await ev(() => { const g = APP.TB.resolve(APP.TB.get('vb-wv')), f = APP.TB.fit(g, [0.5, 1.75, 12.33, 4.95]); return f; });
+  ok(fv.pt <= 9 && fv.pt >= 6 && !fv.over.rows && !fv.over.cols && Math.abs(fv.rowH - (fv.pt * 1.22 + 1.2) / 72) < 1e-9, 'W&V-voorbeeld past op de slide · ' + fv.pt + ' pt');
+  const { f, msg } = await download(t);
+  ok(f && /ok/.test(msg), 'download lukt toch · ' + msg);
+};
+SECTIONS.weg = async t => {
+  const { ev, ok } = t;
+  await addEigen(t, 'vb-cf');
+  await ev(() => { APP.TB.del('vb-cf'); APP.render(true); }); await t.p.waitForTimeout(250);
+  ok(/Tabel bestaat niet meer/.test(await ev(() => document.querySelector('#pe-prev').textContent)), 'voorbeeld: Tabel bestaat niet meer');
+  const nOn = await ev(() => { const x = JSON.parse(localStorage.getItem('bt-deck-1')); return x.decks[x.tpl].filter(s => s.on).length; });
+  const { f, msg } = await download(t);
+  const n = f ? (await slidesXml(f)).length : -1;
+  ok(n === nOn - 1, `pptx zonder de slide: ${n} van ${nOn} · ${msg}`);
+};
+const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {
   const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve();
@@ -243,6 +323,8 @@ const APP_P = x =>new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, max
     await ctx.addInitScript(() => { try { if (!String(window.name).includes('|t56')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t56'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
     p.setDefaultTimeout(6000);
+    await ctx.addInitScript(() => { window.__btTestSave = async (fn, blob) => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); await window.__saveNode(fn, btoa(s)); }; });
+    await p.exposeFunction('__saveNode', (n, b64) => { fs.writeFileSync(path.join(OUT, n), Buffer.from(b64, 'base64')); return true; });
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await p.goto(srv.url('#start')); await p.waitForTimeout(400);
     const t = {

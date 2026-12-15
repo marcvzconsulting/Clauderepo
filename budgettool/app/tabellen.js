@@ -626,5 +626,62 @@
   };
   TB.ins = add; TB.mv = move; TB.cur = curDef;
 
-  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html, tsv, norm, all, get, put, del, reset, LIM });
+  /* ---------- slide: maten en PowerPoint-tabel ---------- */
+  // Startmaten bij 9 pt (spec §8): label 110 pt, cijfer 40 pt, lege kolom 8 pt, tekstkolom 200 pt. Een kolom groeit mee met de langste tekst
+  // (geschat: Calibri ~0,5 em, Segoe UI-cijfers ~0,55 em per teken, plus de celmarge), tot een plafond. Daarna kleiner, tot 6 pt.
+  const NAT = { lab: 110, gap: 8, num: 40, var: 40, txt: 200 }, CAP = { lab: 230, num: 80, var: 80, txt: 260 }, PAD = 9;
+  const tw = (s, pt, num) => String(s == null ? '' : s).length * pt * (num ? 0.55 : 0.5);
+  const rowHOf = pt => (pt * 1.22 + 1.2) / 72, sepHOf = pt => (pt * 0.6) / 72;
+  function natural(g) {
+    return g.cols.map((c, j) => {
+      if (c.kind === 'gap' || c.kind === 'txt') return NAT[c.kind];
+      let need = 0;
+      g.body.forEach(r => { if (r.st !== 'sep' && r.cells[j]) need = Math.max(need, tw(r.cells[j].t, 9, c.kind !== 'lab') + PAD); });
+      g.head.forEach(row => { let x = 0; row.forEach(h => { const sp = h.span || 1; if (x === j && sp === 1) need = Math.max(need, tw(h.t, h.kind === 'title' ? 10.5 : 9, false) + PAD); x += sp; }); });
+      return Math.min(CAP[c.kind], Math.max(NAT[c.kind], need));
+    });
+  }
+  // grid + vak [x, y, w, h] in inch → { pt, rowH, colW (inch), heights (inch per rij: kop, dan regels), over: { rows, cols }, n: { rows, cols, maxRows } }
+  function fit(g, box) {
+    const nat = natural(g), wNat = nat.reduce((a, x) => a + x, 0);
+    const hOf = pt => g.head.length * rowHOf(pt) + g.body.reduce((a, r) => a + (r.st === 'sep' ? sepHOf(pt) : rowHOf(pt)), 0);
+    let pt = 9;
+    for (let p = 9; p >= 6; p -= 0.5) { pt = p; if ((wNat * p) / 9 / 72 <= box[2] + 1e-9 && hOf(p) <= box[3] + 1e-9) break; }
+    const s = pt / 9, over = { rows: hOf(pt) > box[3] + 1e-9, cols: (wNat * s) / 72 > box[2] + 1e-9 };
+    const heights = [...g.head.map(() => rowHOf(pt)), ...g.body.map(r => (r.st === 'sep' ? sepHOf(pt) : rowHOf(pt)))];
+    const maxRows = Math.max(0, Math.floor((box[3] - g.head.length * rowHOf(6)) / rowHOf(6)));
+    return { pt, rowH: rowHOf(pt), colW: nat.map(w => (w * s) / 72), heights, over, n: { rows: g.body.length, cols: g.cols.filter(c => c.kind !== 'lab' && c.kind !== 'gap').length, maxRows } };
+  }
+  // Echte PowerPoint-tabel in de huisstijl (§6.5). PptxGenJS kent geen stippellijn of dubbele lijn: sep wordt een streepjeslijn
+  // van 0,75 pt (404040), total krijgt 0,75 pt boven en 1,5 pt onder.
+  const XL = { FONT: 'Calibri', NUMF: 'Segoe UI', BLUE: '1F70C1', SUB: 'BDD7EE', BAND: 'F2F2F2', SEP: '404040', W: 'FFFFFF', K: '000000' };
+  const HAL = { title: 'left', k1: 'left', k2: 'left', grp: 'center', vt: 'center', blank: 'center' };
+  function pptx(sl, g, box, f) {
+    f = f || fit(g, box);
+    const no = { type: 'none' }, ln = (pt, color = XL.K, type = 'solid') => ({ type, pt, color }), none4 = [no, no, no, no];
+    const rows = g.head.map(r => r.map(c => {
+      if (c.kind === 'gap') return { text: '', options: { fill: { color: XL.W }, border: none4 } };
+      const o = { fill: { color: XL.BLUE }, color: XL.W, bold: !!(c.b || c.kind === 'title'), italic: !!c.it, align: HAL[c.kind] || 'right', fontFace: XL.FONT, fontSize: c.kind === 'title' ? f.pt + 1.5 : f.pt, border: none4 };
+      if (c.span > 1) o.colspan = c.span;
+      return { text: c.t || '', options: o };
+    }));
+    g.body.forEach(r => {
+      const st = r.st, sep = st === 'sep', fill = st === 'band' ? XL.BAND : st === 'sub' ? XL.SUB : st === 'tot' ? XL.BLUE : null;
+      const bold = !!(r.b || st === 'sub' || st === 'total' || st === 'kop');
+      rows.push(r.cells.map((c, j) => {
+        const k = g.cols[j].kind;
+        if (k === 'gap') return { text: '', options: { fill: { color: XL.W }, border: none4, ...(sep ? { fontSize: 1, margin: 0 } : {}) } };
+        const bb = st === 'total' ? ln(1.5) : sep && (k !== 'var' || r.sepVar) ? ln(0.75, XL.SEP, 'dash') : no;
+        const o = { align: c.al === 'l' ? 'left' : 'right', fontFace: k === 'lab' || k === 'txt' ? XL.FONT : XL.NUMF, color: st === 'tot' ? XL.W : XL.K, bold, border: [st === 'total' ? ln(0.75) : no, no, bb, no] };
+        if (fill) o.fill = { color: fill };
+        if (sep) { o.fontSize = 1; o.margin = 0; }
+        if (k === 'txt') o.valign = 'top';
+        return { text: sep ? '' : c.t || '', options: o };
+      }));
+    });
+    const w = f.colW.reduce((a, x) => a + x, 0);
+    sl.addTable(rows, { x: box[0], y: box[1], w, colW: f.colW, rowH: f.heights, fontFace: XL.FONT, fontSize: f.pt, color: XL.K, valign: 'middle', margin: [0.02, 0.06, 0.02, 0.06], autoPage: false });
+  }
+
+  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html, tsv, norm, all, get, put, del, reset, LIM, fit, pptx });
 })();
