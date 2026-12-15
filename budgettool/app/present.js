@@ -401,7 +401,7 @@
       build(c, v, sl) {
         const TB = A.TB, def = TB && sl && sl.tab ? TB.get(sl.tab) : null;
         if (!def) return { title: L('Eigen tabel', 'Custom table'), sub: '', bullets: [], data: { gone: true } };
-        return { title: def.kop[0] || def.naam, sub: '', bullets: [], data: { grid: TB.resolve(def), def } };
+        return { title: def.kop[0] || TB.naam(def), sub: '', bullets: [], data: { grid: TB.resolve(def), def } };
       }
     },
     tekst: {
@@ -460,13 +460,14 @@
   function resolve(sl, c) {
     const a = T[sl.type].build(c, sl.v || D.tpl, sl);
     const r = { sl, type: sl.type, auto: a, title: sl.title != null ? sl.title : a.title, bullets: sl.bullets != null ? sl.bullets : a.bullets, sub: a.sub || '', data: a.data || {} };
-    if (sl.type === 'eigen' && r.data.grid) { r.bullets = r.bullets.slice(0, 4); r.box = r.bullets.length ? BX.main : BX.full; r.fit = A.TB.fit(r.data.grid, r.box); }
+    if (sl.type === 'eigen' && r.data.grid) { r.cut = Math.max(0, r.bullets.length - 4); r.bullets = r.bullets.slice(0, 4); r.box = r.bullets.length ? BX.main : BX.full; r.fit = A.TB.fit(r.data.grid, r.box); }
     return r;
   }
   // Een eigen-tabelslide waarvan de tabel verwijderd is: telt niet mee in nummering, presenteren en download
   const gone = s => s.type === 'eigen' && !(A.TB && A.TB.get(s.tab));
   // Meldingen bij een slide: die van de tabel zelf (bijvoorbeeld een versie die niet meer bestaat) en "past niet"
-  const gridWarn = r => (r && r.data && r.data.grid && r.data.grid.warn) || [];
+  // plus de toelichtingspunten die niet op een eigen-tabelslide passen (r.cut)
+  const gridWarn = r => [...((r && r.data && r.data.grid && r.data.grid.warn) || []), ...(r && r.cut ? [L(`Alleen de eerste 4 toelichtingspunten staan op de slide; ${r.cut === 1 ? 'het vijfde valt' : `de laatste ${r.cut} vallen`} weg`, `Only the first 4 commentary points are on the slide; ${r.cut === 1 ? 'the fifth is' : `the last ${r.cut} are`} left out`)] : [])];
   const slideWarn = r => [...gridWarn(r).map(w => w + '.'), fitWarn(r)].filter(Boolean).join(' ');
   // Waarschuwing als een eigen tabel zelfs bij 6 pt niet in het vak past (de download maakt hem toch)
   function fitWarn(r) {
@@ -633,6 +634,8 @@
     return auto ? H`<span class="pill blue">${L('Automatische tekst', 'Automatic text')}</span>`
       : H`<span class="pill">${L('Aangepast', 'Edited')}</span><button type="button" class="btn sm" data-act="peRestore" data-f="${f}">${L('Herstel automatische tekst', 'Restore automatic text')}</button>`;
   }
+  // Label in de slidelijst: past niet, controleren (meldingen) of tabel weg
+  const listBadge = r => (fitWarn(r) ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Past niet', 'Does not fit')}</span></span>` : gridWarn(r).length ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Controleren', 'Check')}</span></span>` : r.data.gone ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Tabel weg', 'Table gone')}</span></span>` : '');
   function numbers(dk) { let n = 0; return dk.map(s => (s.on && !gone(s) ? ++n : 0)); }
 
   V.presentatie = {
@@ -651,7 +654,7 @@
           <section class="card pe-list" aria-labelledby="pe-lh"><h2 id="pe-lh">${L('Slides', 'Slides')}</h2><p class="sub">${L('Vink uit wat niet mee moet. Sleep een slide of gebruik de pijltjes om de volgorde te wijzigen.', 'Untick what should be left out. Drag a slide or use the arrows to change the order.')}</p>
             <ol class="pe-ol">${rs.map((r, i) => H`<li class="pe-it${i === D.cur ? ' cur' : ''}${r.sl.on ? '' : ' off'}" draggable="true" data-i="${i}">
               <input type="checkbox" data-chg="peOn" data-i="${i}"${r.sl.on ? raw(' checked') : ''} aria-label="${L('Opnemen in presentatie', 'Include in presentation')}: ${typeName(r.type)}">
-              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span>${fitWarn(r) ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Past niet', 'Does not fit')}</span></span>` : gridWarn(r).length ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Controleren', 'Check')}</span></span>` : r.data.gone ? H`<span class="pe-badge pe-fitb"><span class="pill warn">${L('Tabel weg', 'Table gone')}</span></span>` : ''}</button>
+              <button type="button" class="pe-sel" data-act="peSel" data-i="${i}" data-k="pe" data-m="s${i}"${i === D.cur ? raw(' aria-current="true"') : ''}><span class="pe-n">${num[i] || '–'}</span><span class="pe-tx"><b>${typeName(r.type)}</b><span>${r.title}</span></span>${listBadge(r)}</button>
               <span class="pe-mv"><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="-1" data-k="pe" data-m="u${i}" aria-label="${L('Omhoog', 'Move up')}: ${typeName(r.type)}"${i === 0 ? raw(' disabled') : ''}>↑</button><button type="button" class="btn sm" data-act="peMove" data-i="${i}" data-d="1" data-k="pe" data-m="d${i}" aria-label="${L('Omlaag', 'Move down')}: ${typeName(r.type)}"${i === rs.length - 1 ? raw(' disabled') : ''}>↓</button><button type="button" class="btn sm" data-act="peDel" data-i="${i}" aria-label="${L('Verwijderen', 'Remove')}: ${typeName(r.type)}">×</button></span></li>`)}</ol>
             <div class="pe-add"><label for="pe-addsel">${L('Slide toevoegen', 'Add slide')}</label><select id="pe-addsel">${Object.keys(T).map(t => H`<option value="${t}">${typeName(t)}</option>`)}</select><button type="button" class="btn sm" data-act="peAdd">${L('Toevoegen', 'Add')}</button></div>
           </section>
@@ -665,7 +668,7 @@
             </section>
             ${cur ? H`<section class="card pe-ed" aria-labelledby="pe-eh"><h2 id="pe-eh">${L('Tekst van deze slide', 'Text of this slide')}</h2>
               ${cur.type === 'eigen' ? H`<div class="pe-f"><div class="pe-fh"><label for="pe-tab">${L('Tabel', 'Table')}</label><a href="#tabellen" data-act="peTabEdit">${L('Bewerken in Tabellen bouwen', 'Edit in Build tables')}</a></div>
-                <select id="pe-tab" data-chg="peTab">${cur.data.gone ? H`<option value="" selected>${L('— tabel bestaat niet meer —', '— table no longer exists —')}</option>` : ''}${A.TB.all().map(d => H`<option value="${d.id}"${d.id === cur.sl.tab ? raw(' selected') : ''}>${d.naam}</option>`)}</select></div>` : ''}
+                <select id="pe-tab" data-chg="peTab">${cur.data.gone ? H`<option value="" selected>${L('— tabel bestaat niet meer —', '— table no longer exists —')}</option>` : ''}${A.TB.all().map(d => H`<option value="${d.id}"${d.id === cur.sl.tab ? raw(' selected') : ''}>${A.TB.naam(d)}</option>`)}</select></div>` : ''}
               <div class="pe-f"><div class="pe-fh"><label for="pe-t">${cur.type === 'titel' ? L('Titel', 'Title') : L('Titel: de boodschap van de slide', 'Title: the message of the slide')}</label><span id="pe-tb" class="pe-badge">${badge('title', cur)}</span></div>
                 <input id="pe-t" type="text" data-inp="peT" value="${cur.title}" autocomplete="off"></div>
               <div class="pe-f"><div class="pe-fh"><label for="pe-b">${cur.type === 'titel' ? L('Ondertitel (één regel per regel)', 'Subtitle (one line per line)') : cur.type === 'eigen' ? L('Toelichting (maximaal 4 punten; leeg = tabel over de volle breedte)', 'Commentary (up to 4 points; empty = full-width table)') : L('Toelichting (één punt per regel, maximaal 6)', 'Commentary (one point per line, up to 6)')}</label><span id="pe-bb" class="pe-badge">${badge('bullets', cur)}</span></div>
@@ -736,6 +739,7 @@
     const pw = $('#view .pe-warn'), wt = slideWarn(r);
     if (pw && !wt) pw.remove(); else if (pw) pw.textContent = wt; else if (wt && pv) pv.insertAdjacentHTML('beforebegin', H`<p class="pe-warn" role="status">${wt}</p>`.s);
     const li = $(`.pe-it[data-i="${D.cur}"] .pe-tx span`); if (li) li.textContent = r.title;
+    const sb = $(`.pe-it[data-i="${D.cur}"] .pe-sel`); if (sb) { const ob = sb.querySelector('.pe-fitb'); if (ob) ob.remove(); sb.insertAdjacentHTML('beforeend', listBadge(r).s || ''); }
     const tb = $('#pe-tb'); if (tb) tb.innerHTML = badge('title', r).s;
     const bb = $('#pe-bb'); if (bb) bb.innerHTML = badge('bullets', r).s;
   }

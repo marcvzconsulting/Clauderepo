@@ -360,7 +360,7 @@ SECTIONS.uitleg = async t => {
   await p.keyboard.press('Escape');
   await t.go('release');
   const rl = await ev(() => ({ h1: document.querySelector('#view h1').textContent.trim(), v: [...new Set([...document.querySelectorAll('table.relt td .note')].map(x => x.textContent.trim()))].slice(0, 3).join() }));
-  ok(rl.h1 === 'Versie 5.6 van 22 april 2027: 2 wijzigingen, alle getest en gecontroleerd' && rl.v === 'versie 5.6,versie 5.5,versie 5.4', `release notes: ${rl.h1} (${rl.v})`);
+  ok(rl.h1 === 'Versie 5.6 van 22 april 2027: 3 wijzigingen, alle getest en gecontroleerd' && rl.v === 'versie 5.6,versie 5.5,versie 5.4', `release notes: ${rl.h1} (${rl.v})`);
   await t.go('begrippen');
   const g = await ev(() => ['lege-kolom', 'regelstijl', 'verschilblok'].map(k => { const x = document.querySelector('#g-' + k + ' dt'); return x ? x.textContent.trim() : '–'; }));
   ok(g[0] === 'Lege kolom' && g[1] !== '–' && g[2] !== '–', 'begrippen: ' + g.join(', '));
@@ -497,6 +497,124 @@ SECTIONS.fixlimiet = async t => {
 };
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
+// ---------- kleine punten na 5.6: één sectie per punt ----------
+const optTxt = t => t.ev(() => [...document.querySelectorAll('#view select[data-chg="tbCur"] option')].map(o => o.textContent).join('|'));
+const actEl = t => t.ev(() => { const a = document.activeElement; return a ? `${a.tagName}|${a.dataset.act || ''}|${a.dataset.s || ''}|${a.dataset.i || ''}` : ''; });
+// knaam: de namen van de voorbeelden volgen de taal, ook als de tabellen in een andere taal zijn aangemaakt; een eigen naam blijft
+SECTIONS.knaam = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await ev(() => APP.ACT.lang({ dataset: { v: 'en' } })); await p.waitForTimeout(250);
+  const en = { opt: await optTxt(t), title: await ev(() => document.querySelector('#view th.tb-title').textContent), nm: await ev(() => document.querySelector('#view .tb-set input[data-f="naam"]').value) };
+  ok(en.opt === 'P&L group|Balance sheet|Cash flow statement|Hire per day by vessel' && en.title === 'P&L group' && en.nm === 'P&L group', 'voorbeeldnamen in het Engels na wisselen van taal · ' + JSON.stringify(en));
+  await addEigen(t, 'vb-wv');
+  ok(await ev(() => document.querySelector('#pe-prev .ps-t').textContent === 'P&L group' && [...document.querySelectorAll('#pe-tab option')].some(o => o.textContent === 'Hire per day by vessel')), 'slide en keuzelijst in de presentatie volgen de taal');
+  await t.go('tabellen');
+  await p.fill('#view .tb-set input[data-f="naam"]', 'Mijn W&V'); await p.press('#view .tb-set input[data-f="naam"]', 'Tab'); await p.waitForTimeout(450);
+  await ev(() => APP.ACT.lang({ dataset: { v: 'nl' } })); await p.waitForTimeout(250);
+  const nl = await optTxt(t);
+  ok(nl === 'Mijn W&V|Balance sheet|Cash flow statement|Hire per day per schip', 'eigen naam blijft, de andere voorbeelden in het Nederlands · ' + nl);
+};
+// kleeg: lege kolommen alleen tussen twee kolommen; geen vinkje bij kolom 1; ← en → wisselen met de buurkolom en de lege kolom blijft staan
+SECTIONS.kleeg = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await ev(() => { APP.S.tb.sel = { k: 'col', i: 0 }; APP.render(true); }); await p.waitForTimeout(200);
+  ok(await ev(() => !document.querySelector('#view .tb-set input[data-f="gap"]') && /Kolom 1/.test(document.querySelector('#view .tb-set h2').textContent)), 'kolom 1: geen vinkje Lege kolom ervoor');
+  const d0 = await ev(() => APP.TB.put({ id: 'lk', naam: 'Leeg', kolommen: [{ id: 'g1', leeg: true }, { id: 'a', ver: 'FC', per: 'Q1' }, { id: 'g2', leeg: true }, { id: 'g3', leeg: true }, { id: 'b', ver: 'FC', per: 'Q2' }, { id: 'g4', leeg: true }], verschillen: [], regels: [{ bron: 'pl', k: 'ebitda' }] }));
+  ok(d0 && d0.kolommen.map(k => (k.leeg ? '_' : k.id)).join() === 'a,_,b', 'opslag: lege kolom vooraan, achteraan of dubbel valt weg · ' + (d0 && d0.kolommen.map(k => (k.leeg ? '_' : k.id))));
+  await ev(() => { APP.S.tb.cur = 'lk'; APP.S.tb.sel = null; APP.render(true); }); await p.waitForTimeout(200);
+  await t.click('#view .tb-tile[data-kind="col"][data-per="leeg"] [data-act="tbAdd"]');
+  const r1 = await ev(() => ({ k: APP.TB.get('lk').kolommen.map(k => (k.leeg ? '_' : k.id)).join(), toast: document.getElementById('toast').textContent }));
+  ok(r1.k === 'a,_,b' && /tussen twee kolommen/.test(r1.toast), 'lege kolom achteraan geweigerd met uitleg · ' + JSON.stringify(r1));
+  // ← en → in de W&V: BU Q1 staat na een lege kolom
+  await ev(() => { APP.S.tb.cur = 'vb-wv'; APP.render(true); }); await p.waitForTimeout(200);
+  const before = await ev(() => APP.TB.get('vb-wv').kolommen.map(k => (k.leeg ? '_' : k.ver + k.per)).join());
+  await ev(() => { APP.S.tb.sel = { k: 'col', i: 2 }; APP.render(true); }); await p.waitForTimeout(200);
+  await t.click('#view [data-act="tbMove"][data-d="-1"]');
+  const after = await ev(() => ({ k: APP.TB.get('vb-wv').kolommen.map(k => (k.leeg ? '_' : k.ver + k.per)).join(), sel: APP.S.tb.sel }));
+  ok(before.startsWith('PYFY,_,BUQ1,BUQ2') && after.k.startsWith('BUQ1,_,PYFY,BUQ2') && after.sel.i === 0, '← wisselt BU Q1 met de buurkolom; de lege kolom blijft op zijn plek · ' + after.k);
+  await t.click('#view [data-act="tbMove"][data-d="1"]');
+  ok((await ev(() => APP.TB.get('vb-wv').kolommen.map(k => (k.leeg ? '_' : k.ver + k.per)).join())) === before, '→ zet hem terug');
+  // slepen: de eerste kolom naar achteraan; de lege kolom die dan vooraan staat valt weg en de versleepte kolom blijft gekozen
+  await ev(() => { APP.S.tb.cur = 'lk'; APP.S.tb.sel = { k: 'col', i: 0 }; APP.render(true); }); await p.waitForTimeout(200);
+  await ev(() => APP.TB.mv('col', 0, 3)); await p.waitForTimeout(200);
+  const r2 = await ev(() => ({ k: APP.TB.get('lk').kolommen.map(k => (k.leeg ? '_' : k.id)).join(), sel: APP.S.tb.sel, on: !!document.querySelector('#view th.tb-on') }));
+  ok(r2.k === 'b,a' && r2.sel.i === 1 && r2.on, 'kolom achteraan gesleept: lege kolom vooraan weg, kolom blijft gekozen · ' + JSON.stringify(r2));
+};
+// kvar: een verschil waarvan een kolom verwijderd is, toont "— kies —" en geen bestaande kolom
+SECTIONS.kvar = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await ev(() => { const d = APP.TB.put({ id: 'kv', naam: 'Kv', kolommen: [{ id: 'a', ver: 'BU', per: 'FY' }, { id: 'b', ver: 'FC', per: 'FY' }, { id: 'c', ver: 'PY', per: 'FY' }], verschillen: [{ a: 'b', b: 'a', soort: 'd' }], regels: [{ bron: 'pl', k: 'ebitda' }] }); APP.S.tb.cur = d.id; APP.S.tb.sel = { k: 'col', i: 0 }; APP.render(true); }); await p.waitForTimeout(200);
+  await t.click('#view [data-act="tbRem"]');
+  await t.click('#view th[data-vi="0"] [data-act="tbSel"]');
+  const r = await ev(() => { const s = document.querySelector('#view .tb-set select[data-f="b"]'), a = document.querySelector('#view .tb-set select[data-f="a"]'); return { b: s.options[s.selectedIndex].textContent, bv: s.value, a: a.options[a.selectedIndex].textContent, def: APP.TB.get('kv').verschillen[0], warn: document.querySelector('#view .tb-main .tb-warn') && document.querySelector('#view .tb-main .tb-warn').textContent }; });
+  ok(r.bv === '' && /kies/.test(r.b) && /^Kolom 1: /.test(r.a) && r.def.b === null && /Verschil 1: kies twee kolommen/.test(r.warn || ''), 'verschil na verwijderen van kolom b: "— kies —", kolom a blijft · ' + JSON.stringify(r));
+  // ook een verwijzing die (nog) niet is opgeschoond, toont "— kies —" in plaats van de eerste kolom
+  await ev(() => { APP.TB.get('kv').verschillen[0].a = 'weg'; APP.S.tb.sel = { k: 'var', i: 0 }; APP.render(true); }); await p.waitForTimeout(200);
+  const r2 = await ev(() => { const a = document.querySelector('#view .tb-set select[data-f="a"]'); return { t: a.options[a.selectedIndex].textContent, v: a.value }; });
+  ok(r2.v === '' && /kies/.test(r2.t), 'onbekende kolom in een verschil: "— kies —" · ' + JSON.stringify(r2));
+};
+// kdrop: een kolom loslaten op de kop van een lege kolom zet hem vóór de volgende kolom, met invoegstreep
+SECTIONS.kdrop = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  const gap = '#view thead tr:nth-child(3) th.tb-gap >> nth=1';
+  const tile = '#view .tb-tile[data-kind="col"][data-per="Q2"]';
+  // invoegstreep: dragover boven de lege kolom (Playwright levert dragover pas bij het loslaten, daarom hier met eigen events)
+  const ins = await ev(() => {
+    const tl = document.querySelector('#view .tb-tile[data-kind="col"][data-per="Q2"]'), th = document.querySelectorAll('#view thead tr:nth-child(3) th.tb-gap')[1], r = th.getBoundingClientRect();
+    const dt = new DataTransfer(), o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    tl.dispatchEvent(new DragEvent('dragstart', o)); th.dispatchEvent(new DragEvent('dragover', o));
+    const out = [...document.querySelectorAll('#view .tb-ins')].map(x => x.dataset.ci + x.className.match(/tb-ins-[ab]/)[0].slice(-1)).join();
+    tl.dispatchEvent(new DragEvent('dragend', o));
+    return out;
+  });
+  await p.dragAndDrop(tile, gap); await p.waitForTimeout(250);
+  const k = await ev(() => APP.TB.get('vb-wv').kolommen.map(k => (k.leeg ? '_' : k.ver + k.per)));
+  ok(ins === '2b,2b' && k.slice(0, 4).join() === 'PYFY,_,@verQ2,BUQ1' && k.length === 14, 'losgelaten op de lege kolom: vóór BU Q1, met invoegstreep · ' + ins + ' · ' + k.slice(0, 5));
+};
+// kfocus: na Klaar, × Verwijderen, Nieuw en Verwijderen staat de focus weer op een logische plek
+SECTIONS.kfocus = async t => {
+  const { ev, ok, p } = t;
+  await t.go('tabellen');
+  await t.click('#view tr[data-ri="3"] [data-act="tbSel"]');
+  await t.click('#view .tb-set [data-act="tbSel"][data-s=""]');
+  ok((await actEl(t)) === 'BUTTON|tbSel|row|3', 'Klaar: focus terug op de regel · ' + (await actEl(t)));
+  await t.click('#view tr[data-ri="3"] [data-act="tbSel"]');
+  await t.click('#view [data-act="tbRem"]');
+  ok((await actEl(t)) === 'BUTTON|tbSel|row|3', '× Verwijderen: focus op de volgende regel · ' + (await actEl(t)));
+  await t.click('#view th[data-vi="1"] [data-act="tbSel"]');
+  await t.click('#view [data-act="tbRem"]');
+  ok((await actEl(t)) === 'BUTTON|tbSel|var|0', '× Verwijderen van het laatste verschil: focus op het vorige · ' + (await actEl(t)));
+  await t.click('#view [data-act="tbNew"]'); await t.confirm();
+  ok((await actEl(t)) === 'BUTTON|tbNew||', 'Nieuw: focus terug op de knop · ' + (await actEl(t)));
+  await t.click('#view [data-act="tbDel"]'); await t.confirm();
+  ok((await actEl(t)) === 'BUTTON|tbDel||', 'Verwijderen: focus terug op de knop · ' + (await actEl(t)));
+};
+// keenh: naast k USD krijgen KPI-regels in USD hun eenheid in het label
+SECTIONS.keenh = async t => {
+  const { ev, ok } = t;
+  const r = await ev(() => {
+    const TB = APP.TB, lab = d => TB.resolve(TB.norm(d)).body.map(b => b.cells[0].t), col = [{ id: 'a', ver: 'FC', per: 'FY' }];
+    const mix = TB.norm({ naam: 'M', kolommen: col, filter: 'TNK', regels: [{ bron: 'pl', k: 'tr' }, { bron: 'kpi', k: 'rate' }, { bron: 'kpi', k: 'util' }, { bron: 'kpi', k: 'rate', label: 'Eigen' }, { bron: 'obj', soort: 'v', m: 'rate' }] });
+    const g = TB.resolve(mix);
+    return { mix: g.body.map(b => b.cells[0].t), k1: g.head[1][0].t, ves: BT.VES.find(v => v.biz === 'TNK').naam, solo: lab({ naam: 'S', kolommen: col, regels: [{ bron: 'kpi', k: 'rate' }] }), solok1: TB.resolve(TB.norm({ naam: 'S', kolommen: col, regels: [{ bron: 'kpi', k: 'rate' }] })).head[1][0].t };
+  });
+  ok(/^Trading result/.test(r.mix[0]) && r.mix[1] === 'Hire per day (USD)' && r.mix[2] === 'Utilization' && r.mix[3] === 'Eigen' && r.mix[4] === r.ves + ' (USD)' && r.k1 === 'k USD', 'gemengd: KPI in USD krijgt (USD), procent en eigen label niet · ' + JSON.stringify(r.mix));
+  ok(r.solo[0] === 'Hire per day' && /USD per employed day/.test(r.solok1), 'alleen KPI: eenheid in de kop, label zonder toevoeging · ' + r.solo + ' · ' + r.solok1);
+};
+// kpunt: meer dan vier toelichtingspunten bij een eigen tabel: melding en label Controleren
+SECTIONS.kpunt = async t => {
+  const { ev, ok, p } = t;
+  await addEigen(t, 'vb-bs');
+  await p.fill('#pe-b', 'een\ntwee\ndrie\nvier'); await p.waitForTimeout(300);
+  ok(await ev(() => !document.querySelector('#view .pe-warn')), 'vier punten: geen melding');
+  await p.fill('#pe-b', 'een\ntwee\ndrie\nvier\nvijf'); await p.waitForTimeout(300);
+  const r = await ev(() => ({ w: (document.querySelector('#view .pe-warn') || {}).textContent || '', b: (document.querySelector('.pe-it.cur .pe-fitb') || {}).textContent || '', n: document.querySelectorAll('#pe-prev .ps-panel li').length }));
+  ok(/Alleen de eerste 4 toelichtingspunten staan op de slide/.test(r.w) && /Controleren/.test(r.b) && r.n === 4, 'vijf punten: melding, label Controleren, slide toont er vier · ' + JSON.stringify(r));
+};
 (async () => {
   const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve();
   let fail = 0;
