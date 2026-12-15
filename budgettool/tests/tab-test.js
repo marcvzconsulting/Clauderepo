@@ -55,6 +55,33 @@ const SECTIONS = {
     ok(h.kinds === 'lab,gap,num,num,gap,num,gap,var' && h.grp === '2027:2,2027:1' && h.vt.span === 1 && h.vt.t === 'Variance' && h.blank && h.k2.it && h.vl.it && h.g2.join() === 'T,a' && h.g2it && h.sep1 === false && h.sep2 === true && h.hv === false, 'kopregels en lege kolommen volgens §6.5 · ' + JSON.stringify(h));
   }
 };
+// huisstijl (§6.5): kleuren, lettertypen, lege kolommen, regelstijlen; de tabel blijft wit in donkere modus
+SECTIONS.huisstijl = async t => {
+  const { ev, ok, p } = t;
+  const put = (id, g) => ev(([id, g]) => { let el = document.getElementById(id); if (!el) { el = document.createElement('div'); el.id = id; document.body.append(el); } el.innerHTML = APP.TB.html(g ? APP.TB.gridOf(g) : APP.TB.resolve(APP.TB.examples()[0])).s; }, [id, g]);
+  await put('tbx');
+  const cs = (q, prop) => ev(([q, prop]) => { const el = document.querySelector(q); return el ? getComputedStyle(el)[prop] : 'GEEN ' + q; }, [q, prop]);
+  const s = { head: await cs('#tbx th.tb-title', 'backgroundColor'), headC: await cs('#tbx th.tb-title', 'color'), titleW: await cs('#tbx th.tb-title', 'fontWeight'), sub: await cs('#tbx tr.tb-sub td', 'backgroundColor'), subW: await cs('#tbx tr.tb-sub td', 'fontWeight'),
+    tot: await cs('#tbx tr.tb-tot td', 'backgroundColor'), totC: await cs('#tbx tr.tb-tot td', 'color'), gap: await cs('#tbx th.tb-gap', 'backgroundColor'), gapB: await cs('#tbx td.tb-gap', 'borderBottomStyle'), font: await cs('#tbx table.tb', 'fontFamily'), num: await cs('#tbx tr.tb-n td.r', 'fontFamily'), lab: await cs('#tbx tr.tb-n td.l', 'fontFamily'),
+    k2: await cs('#tbx th.tb-k2', 'fontStyle'), grpSpan: await ev(() => [...document.querySelectorAll('#tbx th.tb-grp')].map(x => x.colSpan).join()) };
+  ok(s.head === 'rgb(31, 112, 193)' && s.headC === 'rgb(255, 255, 255)' && +s.titleW >= 700 && s.sub === 'rgb(189, 215, 238)' && +s.subW >= 700 && s.tot === 'rgb(31, 112, 193)' && s.totC === 'rgb(255, 255, 255)' && /255, 255, 255|rgba\(0, 0, 0, 0\)/.test(s.gap) && s.gapB === 'none' && /Calibri|Carlito/.test(s.font) && /Segoe UI|Selawik/.test(s.num) && /Calibri|Carlito/.test(s.lab) && s.k2 === 'italic' && s.grpSpan === '1,5,5', 'huisstijlkleuren, lettertypen en samengevoegde groepscellen · ' + JSON.stringify(s));
+  // regelstijlen band, total, sep (met en zonder verschillen eronder), kop, vet
+  await put('tby', { titel: 'T', kop1: 'a', kop2: '', hr: 2, cols: [{ boven: 'FY', label: 'B', groep: '' }, { boven: 'FY', label: 'F', groep: '' }], vTitel: 'Variance', vlabels: ['F vs B'],
+    rows: [{ st: 'band', label: 'band', v: ['1', '2'], d: ['1'] }, { st: 'sep', label: '' }, { st: 'total', label: 'tot', v: ['1', '2'], d: ['1'] }, { st: 'sep', label: '' }, { st: 'kop', label: 'Kop', v: ['9', '9'], d: ['9'] }, { st: 'n', b: 1, label: 'vet', v: ['1', '2'], d: [''] }, { st: 'blank', label: '' }] });
+  const r = await ev(() => {
+    const rows = [...document.querySelectorAll('#tby tbody tr')], g = (i, q) => rows[i].querySelector(q), cs = (el, k) => getComputedStyle(el)[k];
+    return { band: cs(g(0, 'td.l'), 'backgroundColor'), bandGap: cs(g(0, 'td.tb-gap'), 'backgroundColor'), sepL: cs(g(1, 'td.l'), 'borderBottomStyle'), sepV1: cs(g(1, 'td.v'), 'borderBottomStyle'), sepGap: cs(g(1, 'td.tb-gap'), 'borderBottomStyle'),
+      totT: cs(g(2, 'td.r'), 'borderTopStyle'), totB: cs(g(2, 'td.r'), 'borderBottomStyle'), totW: cs(g(2, 'td.l'), 'fontWeight'), sepV2: cs(g(3, 'td.v'), 'borderBottomStyle'),
+      kop: [...rows[4].querySelectorAll('td.r')].map(x => x.textContent).join(''), kopW: cs(g(4, 'td.l'), 'fontWeight'), vet: cs(g(5, 'td.r'), 'fontWeight'), blank: rows[6].textContent.trim(), cls: rows.map(x => x.className).join(' ') };
+  });
+  ok(r.band === 'rgb(242, 242, 242)' && /255, 255, 255|rgba\(0, 0, 0, 0\)/.test(r.bandGap) && r.sepL === 'dotted' && r.sepV1 === 'dotted' && r.sepGap === 'none' && r.sepV2 === 'none' && r.totT === 'solid' && r.totB === 'double' && +r.totW >= 700 && r.kop === '' && +r.kopW >= 700 && +r.vet >= 700 && r.blank === '', 'regelstijlen band, total, sep, kop, vet en blank · ' + JSON.stringify(r));
+  await put('tbz', { titel: 'T', kop1: '', kop2: '', hr: 2, cols: [{ boven: 'FY', label: 'B', groep: '' }], vTitel: 'V', vlabels: ['d'], rows: [{ st: 'sep', label: '' }, { st: 'n', label: 'x', v: ['1'], d: ['5'] }] });
+  ok((await ev(() => getComputedStyle(document.querySelector('#tbz tr.tb-sep td.v')).borderBottomStyle)) === 'dotted', 'scheidingslijn loopt door onder het verschilblok als de regel eronder verschillen heeft');
+  // donkere modus: de tabel blijft wit met zwarte tekst
+  await p.emulateMedia({ colorScheme: 'dark' }); await ev(() => { document.documentElement.dataset.theme = 'dark'; });
+  const dk = await ev(() => { const tb = document.querySelector('#tbx table.tb'), td = document.querySelector('#tbx tr.tb-n td.r'); return [getComputedStyle(tb).backgroundColor, getComputedStyle(td).color, getComputedStyle(document.querySelector('#tbx th.tb-title')).backgroundColor]; });
+  ok(dk[0] === 'rgb(255, 255, 255)' && dk[1] === 'rgb(0, 0, 0)' && dk[2] === 'rgb(31, 112, 193)', 'donker: tabel blijft wit, tekst zwart, kop blauw · ' + dk.join(' | '));
+};
 const APP_P = x => new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x) + '%';
 
 (async () => {

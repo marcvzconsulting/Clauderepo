@@ -222,6 +222,41 @@
     return R.cxa('mv', r.k, r.f, R.ix(ia), x.soort === 'dp' ? 'p' : 'd', x.ca.vid, x.cb.vid);
   }
 
+  /* ---------- weergave in HTML: scherm (o.edit) en slidevoorbeeld (o.pt, o.colW, o.rowH in inch) ---------- */
+  // Klassen: th.tb-<soort kopcel>, td.tb-gap (lege kolom), tr.tb-<regelstijl>; tbody/thead zijn de sleepzones (tb-rz/tb-hz)
+  const SW = 13.333, cqw = pt => `font-size:${(pt / 9.6).toFixed(3)}cqw`;
+  function html(g, o = {}) {
+    const { H, raw } = A, ed = !!o.edit, sel = o.sel || {}, nCol = g.cols.length;
+    const selB = (s, i, t) => (ed && i != null ? H`<button class="tb-sel" data-act="tbSel" data-s="${s}" data-i="${i}" aria-pressed="${sel.k === s && sel.i === i}">${t || raw('&nbsp;')}</button>` : t);
+    const thH = c => {
+      const sp = c.span > 1 ? raw(` colspan="${c.span}"`) : '', on = (c.ci != null && sel.k === 'col' && sel.i === c.ci) || (c.vi != null && sel.k === 'var' && sel.i === c.vi);
+      const cl = `tb-${c.kind}${c.b ? ' b' : ''}${c.it ? ' it' : ''}${on ? ' tb-on' : ''}`;
+      const st = o.pt && c.kind === 'title' ? cqw(o.pt + 1.5) : '';
+      if (c.kind === 'gap') return H`<th class="tb-gap" aria-hidden="true"></th>`;
+      const drag = ed && c.ci != null && (c.kind === 'boven' || c.kind === 'label') ? raw(' draggable="true"') : '';
+      const inner = c.ci != null && (c.kind === 'boven' || c.kind === 'label') ? selB('col', c.ci, c.t) : c.vi != null && c.kind === 'vl' ? selB('var', c.vi, c.t) : c.t;
+      return H`<th class="${cl}"${sp}${c.ci != null ? raw(` data-ci="${c.ci}"`) : ''}${c.vi != null ? raw(` data-vi="${c.vi}"`) : ''}${drag} style="${st}">${inner}</th>`;
+    };
+    const noCols = !g.cols.some(c => c.kind === 'num' || c.kind === 'txt'), ph = (t, n) => H`<th class="tb-ph" colspan="${n}">${t}</th>`;
+    const rh = o.rowH ? `height:${((o.rowH / SW) * 100).toFixed(3)}cqw` : '';
+    const head = g.head.map((r, i) => H`<tr style="${rh}">${r.map(thH)}${ed && noCols && i === 0 ? ph(L('Sleep kolommen hierheen of gebruik +', 'Drag columns here or use +'), 1) : ed && noCols ? raw('<th class="tb-ph"></th>') : ''}</tr>`);
+    const body = g.body.map(r => {
+      const on = ed && sel.k === 'row' && sel.i === r.ri;
+      const cl = `tb-${r.st}${r.b ? ' tb-bb' : ''}${r.sepVar ? ' tb-sv' : ''}${on ? ' tb-on' : ''}`;
+      const cells = r.cells.map((c, j) => {
+        const k = g.cols[j].kind;
+        if (k === 'gap') return H`<td class="tb-gap"></td>`;
+        if (k === 'lab') return H`<td class="l">${ed && r.ri != null ? selB('row', r.ri, c.t || (r.st === 'sep' ? L('scheidingslijn', 'separator') : r.st === 'blank' ? L('lege regel', 'blank row') : '')) : c.t}</td>`;
+        return H`<td class="${k === 'txt' ? 'l t' : k === 'var' ? 'r v' : 'r'}"${c.cx || ''}>${c.t}</td>`;
+      });
+      return H`<tr class="${cl}"${ed && r.ri != null ? raw(` data-ri="${r.ri}" draggable="true"`) : ''} style="${r.st === 'sep' ? '' : rh}">${cells}</tr>`;
+    });
+    const empty = ed && !g.body.length ? H`<tr class="tb-ph"><td colspan="${nCol + (noCols ? 1 : 0)}">${L('Sleep regels hierheen of gebruik +', 'Drag rows here or use +')}</td></tr>` : '';
+    const tw = o.colW ? o.colW.reduce((s, x) => s + x, 0) : 0;
+    const colg = o.colW ? H`<colgroup>${o.colW.map(w => H`<col style="width:${((w / tw) * 100).toFixed(3)}%">`)}</colgroup>` : '';
+    return H`<table class="tb${ed ? ' tb-ed' : ''}${o.pt ? ' tb-sl' : ''}" style="${o.pt ? cqw(o.pt) : ''}">${colg}<thead class="tb-hz">${head}</thead><tbody class="tb-rz">${body}${empty}</tbody></table>`;
+  }
+
   /* ---------- voorbeeldtabellen (vaste versies; §6.7) ---------- */
   const col = (ver, per) => ({ id: cid(), ver, per, boven: null, label: null, groep: null });
   const gapc = () => ({ id: cid(), leeg: true });
@@ -246,5 +281,5 @@
     ];
   }
 
-  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples });
+  Object.assign(TB, { PERS, months, verOf, value, whyNot, fmt, fmtD, defaultStyle, lineOf, lineName, objects, gridOf, resolve, examples, html });
 })();
