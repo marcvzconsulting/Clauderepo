@@ -103,7 +103,7 @@
 
 ---
 
-### Taak 1: Tests naar de repo en een groene basislijn op 5.4
+### Task 1: Tests naar de repo en een groene basislijn op 5.4
 
 **Files:**
 - Create:
@@ -166,7 +166,7 @@
 
 ---
 
-### Taak 2: Verkoop van schepen in de W&V-kern
+### Task 2: Verkoop van schepen in de W&V-kern
 
 **Files:**
 - Modify: `budgettool/app/data.js`
@@ -246,7 +246,7 @@
 
 ---
 
-### Taak 3: Balansmotor (`balans.js`) en de versiewerking
+### Task 3: Balansmotor (`balans.js`) en de versiewerking
 
 **Files:**
 - Create: `budgettool/app/balans.js`
@@ -429,7 +429,7 @@
 
 ---
 
-### Taak 4: Onderdeel en invoerscherm "Balans & kasstroom"
+### Task 4: Onderdeel en invoerscherm "Balans & kasstroom"
 
 **Files:**
 - Create: `budgettool/app/balans-ui.js`
@@ -547,7 +547,7 @@
 
 ---
 
-### Taak 5: Momentopnamen, Status & verschillen, checks en checklist
+### Task 5: Momentopnamen, Status & verschillen, checks en checklist
 
 **Files:**
 - Modify:
@@ -634,7 +634,7 @@
 
 ---
 
-### Taak 6: Rapport, celuitleg, scenario's en startpagina
+### Task 6: Rapport, celuitleg, scenario's en startpagina
 
 **Files:**
 - Modify:
@@ -693,7 +693,7 @@
 
 ---
 
-### Taak 7: Excel-export en presentaties; oude kasstroom weg
+### Task 7: Excel-export en presentaties; oude kasstroom weg
 
 **Files:**
 - Modify:
@@ -751,7 +751,7 @@
 
 ---
 
-### Taak 8: Hulp, release 5.5, eindcontrole en publicatie
+### Task 8: Hulp, release 5.5, eindcontrole en publicatie
 
 **Files:**
 - Modify:

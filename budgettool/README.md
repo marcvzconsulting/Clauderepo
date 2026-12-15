@@ -41,4 +41,17 @@ Bij elk script hoort een gelijknamig `.css`-bestand, plus de algemene `app.css`.
 
 ## Tests
 
-De Playwright-tests en screenshotscripts staan (nog) niet in deze map.
+De tests staan in `tests/`. Ze gebruiken Playwright met Chromium, en openen `app/index.html` rechtstreeks (`file://`). De CDN-bestanden (lettertypen, ExcelJS, PptxGenJS) komen uit `tests/node_modules`, zodat de tests zonder jsDelivr draaien.
+
+```bash
+cd budgettool/tests
+npm install          # lokale kopieën van de CDN-bibliotheken; Playwright zelf moet al geïnstalleerd zijn
+bash run.sh          # alle tests, per test de laatste regels
+node v6-smoke.js     # één test
+R=bal,kas node shot.js   # screenshots op 400/720/1100/1440, licht (NL) en donker (EN), in tests/out/shots
+```
+
+- `fixtures/baseline-54.json` legt het netto resultaat, de EBITDA en de netto-omzet per maand van versie 5.4 vast (`capture-baseline.js`). Daarmee wordt gecontroleerd dat de W&V niet onbedoeld verandert.
+- `fixtures/save-54.json` is een opgeslagen toestand van 5.4, om te testen dat oude opslag goed laadt.
+- `xls6-test.js` gebruikt LibreOffice (`soffice`) en Python om de geëxporteerde formules na te rekenen.
+- Uitvoer (screenshots, Excel- en PowerPoint-bestanden) gaat naar `tests/out/` of naar `$BT_OUT`.
