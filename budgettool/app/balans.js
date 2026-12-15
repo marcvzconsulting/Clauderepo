@@ -142,7 +142,21 @@
   // Uitkomst per maand: bs (balans), cf (kasstroom), liq (liquiditeit), wc (werkkapitaal met voorstel), unexpl (niet verklaard
   // kasverschil in de actualmaanden: kas volgens de administratie − berekende kas), alloc (toewijzing Fleet per 1 januari).
   // sc = scenario (zoals B.pl): de W&V en het voorstel voor Trade receivables/payables veranderen, ingevulde standen niet.
+  // Cache per scherm: binnen balScope (één keer tekenen) rekent bal() per versie en scenario één keer en geeft daarna dezelfde
+  // uitkomst terug (niet wijzigen). Daarbuiten rekent bal() altijd vers, zodat elke wijziging meteen meetelt. Een wijziging
+  // binnen de scope leegt de cache (balReset, vanuit APP.apply en ongedaan maken); balFresh rekent buiten de cache om,
+  // voor een tijdelijke wijziging zoals de celuitleg 'berekend zou … zijn'.
+  let CACHE = null;
+  function balScope(fn) { if (CACHE) return fn(); CACHE = new Map(); try { return fn(); } finally { CACHE = null; } }
+  function balFresh(fn) { const c = CACHE; CACHE = null; try { return fn(); } finally { CACHE = c; } }
+  const balReset = () => { if (CACHE) CACHE.clear(); };
   function bal(ver, sc = null) {
+    if (!CACHE) return calc(ver, sc);
+    const k = ver + '|' + (sc ? JSON.stringify(sc) : '');
+    if (!CACHE.has(k)) CACHE.set(k, calc(ver, sc));
+    return CACHE.get(k);
+  }
+  function calc(ver, sc) {
     if (!hasBal(ver)) return null;
     const D = data[ver], P = D.bal, am = B.amOf(ver), L = B.pl(ver, 'all', sc), dp = B.depTot(ver), sl = B.sales(ver);
     const g = k => M12.map(m => +((P[k] || [])[m]) || 0), F = Object.fromEntries(FLOWK.map(k => [k, g(k)]));
@@ -182,6 +196,14 @@
     return { ver, am, open, bs, cf, liq, wc, unexpl, alloc: { ves: a.ves, dok: a.dok, tot: a.ves + a.dok, fleet: open.fleet, d: a.ves + a.dok - open.fleet }, sales: sl, pl: L, parts: { dockC, oaC, oaD, sold, proc, afl, sr, F, dp } };
   }
   const balClose = ver => (hasBal(ver) ? bal(ver).bs[11] : data[ver] && data[ver].bal && data[ver].bal.close ? totals(Object.fromEntries(OPENK.map(k => [k, +data[ver].bal.close[k] || 0]))) : null);
+  // Laagste Free Cash excl. Contingency Reserve over de forecastmaanden (na de laatste actualmaand; zonder forecastmaanden het hele
+  // jaar): één definitie voor scherm, rapport, scenario en presentatie. ms = de maanden van het venster (of opgegeven, bijvoorbeeld
+  // die van de bekeken versie voor de vergelijkingsversie), below = aantal maanden daarin onder het minimum.
+  function lowFree(b, ms = null) {
+    ms = ms || (b.am < 11 ? M12.filter(m => m > b.am) : M12);
+    const m = ms.reduce((x, k) => (b.liq[k].free < b.liq[x].free ? k : x), ms[0]);
+    return { v: b.liq[m].free, m, ms, below: ms.filter(k => b.liq[k].free < b.liq[k].min).length };
+  }
   function wcProposal(ver, k) { const b = bal(ver); if (!b) return null; const w = b.wc[k]; return { v: w.prop, ratio: w.ratio, base: w.base, nr3: w.nr3, nrQ4: w.nrQ4 }; }
 
   /* ---------- celopbouw ---------- */
@@ -307,6 +329,8 @@
     return v && (v.id === 'FC' || v.id === 'BU') ? v.id : B.ver(id).kind === 'bu' ? 'BU' : 'FC';
   }
   // Een budget voor een volgend jaar (uit een gecombineerde ronde) krijgt de beginbalans uit zijn bronforecast, zoals bij het aanmaken.
+  // 5.4 nam bij 'volgend jaar' de verkoopwinst van de Kluut (toen other income in de seedmaand) mee naar dat jaar; in 5.5 is dat een
+  // verkoop in het jaar ervoor, dus dat bedrag in die maand vervalt, zoals in een nieuw budget voor het volgende jaar.
   function balMigrate(id, o = {}) {
     const D = data[id], v = B.ver(id);
     if (!D || !v || v.kind === 'ac') return;
@@ -324,11 +348,12 @@
       }
       const [mo, x] = OLDOI[sk] || [];
       if (y0 && Object.values(D.sale || {}).some(s => s.m === mo) && D.top && D.top.oi && D.top.oi[mo] === x) D.top.oi[mo] = 0;
+      if (!y0 && x != null && D.top && D.top.oi && D.top.oi[mo] === x) D.top.oi[mo] = 0;
       if (!D.bal || !D.bal.open) { if (src) { D.bal = clone(src.bal); balNext(D, v.from); } else D.bal = clone(S.bal); }
     }
     // nagekomen boekingen al geladen in een oude opslag: de standen kennen de tegenboeking niet; de administratie volgt dan de berekening
     if (o.old && o.synced && v.kind === 'fc') { const b = bal(id); for (let m = 0; m <= v.am; m++) D.bal.act[m] = b.bs[m].cash; }
   }
 
-  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
+  Object.assign(B, { BSL, CFL, WCK, FLOWK, OPENK, hasBal, bal, balScope, balFresh, balReset, lowFree, balClose, wcProposal, balWhy, balNext, oaNext, balSync, balMigrate, balTotals: totals });
 })();

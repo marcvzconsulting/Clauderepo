@@ -5,6 +5,7 @@ const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
 const base = require('./fixtures/baseline-54.json');
 const SAVE54 = fs.readFileSync(path.join(__dirname, 'fixtures/save-54.json'), 'utf8');
 const KOPIE54 = require('./fixtures/save-54-kopie.json'); // 5.4-opslag met een forecast die uit het Budget is gekopieerd
+const PAAR54 = require('./fixtures/save-54-paar.json'); // 5.4-opslag: FC4 uit FC1, ronde FC3 + Budget 2028, daarna actuals herladen
 
 // Elke sectie: async (ev) => [[voorwaarde, label], ...]; ev(fn, arg) draait fn(B, arg) in de pagina met B = window.BT
 const SECTIONS = {
@@ -97,11 +98,18 @@ const SECTIONS = {
       return out;
     });
   },
-  async verkoopVoorDokking(ev) {
+  // de verkoop komt via het scherm (Verkoop toevoegen, dus via APP.apply), niet door de data direct te wijzigen
+  async verkoopVoorDokking(ev, p) {
+    await p.evaluate(() => { location.hash = '#bal'; }); await p.waitForTimeout(300);
+    await p.click('#view [data-act="saleadd"]'); await p.waitForTimeout(150);
+    await p.selectOption('#dlgf select[name="v"]', '6203'); await p.selectOption('#dlgf select[name="m"]', '7');
+    await p.fill('#dlgf input[name="o"]', '9.000.000'); await p.fill('#dlgf input[name="k"]', '90.000');
+    await p.click('#dlgf button[value="ok"]'); await p.waitForTimeout(200);
     return ev(B => {
       const out = [], ok = (c, t) => out.push([!!c, t]);
-      B.data.FC.sale.s2 = { vid: '6203', m: 7, opbr: 9e6, kost: 90000, afl: 0, src: 'FC' };
-      B.data.FC.fleet['6203'] = B.fleetFor('FC', '6203', 7);
+      const s = Object.values(B.data.FC.sale).find(x => x && x.vid === '6203');
+      ok(s && s.m === 7 && s.opbr === 9e6 && s.kost === 90000 && s.afl === 0 && s.src === 'FC', `verkoop via het scherm vastgelegd (${JSON.stringify(s)})`);
+      ok(JSON.stringify(B.data.FC.fleet['6203']) === JSON.stringify(B.fleetFor('FC', '6203', 7)) && window.APP.ST.LOG[0].regel === 'Verkoop toegevoegd', 'vlooteinde aug en gelogd');
       ok(B.calcAfs('FC', '6203').nw.slice(8).every(x => !x) && B.calcAfs('FC', '6203').sch.slice(8).every(x => !x), 'Albatros verkocht in aug: geen afschrijving daarna');
       ok(B.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5), 'balans sluit');
       return out;
@@ -133,6 +141,27 @@ const SECTIONS = {
       ok(JSON.stringify(D.bal.open) === JSON.stringify(B.data.BU.bal.open) && D.vbv['6202'] === B.data.BU.vbv['6202'], 'beginbalans en scheepsboekwaarden van het Budget');
       return out;
     }, KOPIE54);
+  },
+  // 5.4-opslag met FC4 uit FC1 en de ronde FC3 + Budget 2028, daarna de actuals opnieuw geladen
+  async migratie54paar(ev) {
+    return ev((B, k) => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      const byN = n => B.VERS.find(v => v.naam === n), old = n => Object.values(k.vers).find(x => x.naam === n).nr;
+      ['FC1 2027', 'FC4 2027', 'FC3 2027'].map(byN).forEach(v => {
+        const d = B.pl(v.id).nr.map((x, m) => x - old(v.naam)[m]), mx = Math.max(...d.map(Math.abs)), b = B.bal(v.id);
+        ok(mx < 0.5, `${v.naam}: netto resultaat per maand gelijk aan 5.4 (max Δ ${mx.toFixed(0)})`);
+        ok(b.unexpl.every(u => u == null || Math.abs(u) < 0.5), `${v.naam}: na herladen geen kasverschil (${JSON.stringify(b.unexpl.map(u => (u == null ? u : Math.round(u))))})`);
+        ok(b.bs.every(x => Math.abs(x.chk) < 0.5) && Math.abs(b.alloc.d) < 0.5, `${v.naam}: balans sluit, toewijzing Fleet 0`);
+      });
+      // 5.4 nam bij 'volgend jaar' de verkoopwinst van de Kluut (2027, toen other income) mee naar 2028; 5.5 laat die weg, zoals een nieuw Budget 2028
+      const bu = byN('Budget 2028'), D = B.data[bu.id], d = B.pl(bu.id).nr.map((x, m) => x - old('Budget 2028')[m]);
+      ok(D.top.oi[8] === 0, `Budget 2028: geen other income in augustus uit de verkoop van 2027 (${D.top.oi[8]})`);
+      ok(Math.abs(d[8] + 160000) < 0.5 && d.every((x, m) => m === 8 || Math.abs(x) < 0.5), `Budget 2028: alleen augustus −160.000 tegenover 5.4 (${d.map(x => Math.round(x)).join(', ')})`);
+      ok(B.bal(bu.id).bs.every(x => Math.abs(x.chk) < 0.5), 'Budget 2028: balans sluit');
+      const [, nb] = B.addPair({ naam: 'FC5 2027', budgetNaam: 'Budget 2028 nieuw', from: 'FC' });
+      ok(B.data[nb.id].top.oi[8] === 0, 'nieuw Budget 2028 in 5.5: ook geen other income in augustus');
+      return out;
+    }, PAAR54);
   }
 };
 
@@ -142,7 +171,7 @@ const SECTIONS = {
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext(); await fontroute(ctx);
-    const init = { migratie54: SAVE54, migratie54kopie: KOPIE54.save }[name] || null;
+    const init = { migratie54: SAVE54, migratie54kopie: KOPIE54.save, migratie54paar: PAAR54.save }[name] || null;
     await ctx.addInitScript(s => { try { if (!sessionStorage.getItem('t55')) { localStorage.clear(); if (s) localStorage.setItem('bt-proto-3', s); sessionStorage.setItem('t55', 1); } localStorage.setItem('bt-lang', 'nl'); localStorage.setItem('bt-tour', 'x'); } catch (e) {} }, init);
     const p = await ctx.newPage(), errs = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

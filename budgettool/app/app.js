@@ -790,7 +790,7 @@ window.APP = (() => {
 
   let rq = 0;
   const queueRender = () => { if (!rq) rq = setTimeout(() => render(true), 0); };
-  function changed() { save(); queueRender(); }
+  function changed() { B.balReset(); save(); queueRender(); }
 
   /* ---------- ui-onderdelen ---------- */
   const STP = { open: ['Open', ''], ingediend: ['Ingediend', 'blue'], goedgekeurd: ['Goedgekeurd', 'ok'], teruggestuurd: ['Teruggestuurd', 'err'], nvt: ['Doet niet mee', 'nvt'] };
@@ -1048,7 +1048,9 @@ window.APP = (() => {
   }
 
   const V = {}, ACT = {}, CHGH = {}, HOOKS = [];
-  function render(keep) {
+  // Tekenen binnen B.balScope: de balans per versie wordt één keer per scherm berekend
+  function render(keep) { return B.balScope(() => draw(keep)); }
+  function draw(keep) {
     clearTimeout(rq); rq = 0;
     const ae = document.activeElement;
     let foc = S.nextFocus;

@@ -1,7 +1,7 @@
 // Test v5.5: Balans & kasstroom in momentopnamen, Status & verschillen, herstel, checks en checklist. Elke sectie op een verse pagina.
 // Gebruik: node bal-snap-test.js [sectie ...]
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
+const fontroute = require('./lib/fontroute'), P = require('./lib/paths'), serve = require('./lib/serve');
 
 const SECTIONS = {
   // startmomentopname, wijzigen, verschil, Status (NL/EN), herstelplan, herstel, ongedaan maken
@@ -107,7 +107,7 @@ const SECTIONS = {
     c = await ck();
     ok(!c.info.length, 'na herladen geen kasverschil: ' + c.info.join(' ; '));
     // Engels
-    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
+    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.reload(); await t.p.waitForTimeout(400);
     c = await ck();
     ok(c.warn.some(x => /^Working capital proposal not reviewed: December empty for Trade receivables and Trade payables$/.test(x)), 'Engels: ' + c.warn.join(' ; '));
     await ev(() => { localStorage.setItem('bt-lang', 'nl'); });
@@ -137,21 +137,21 @@ const SECTIONS = {
   async opslag54(t) {
     const { ev, ok } = t;
     await ev(() => APP.save()); await ev(() => { const x = JSON.parse(localStorage.getItem('bt-proto-3')); x.SNAP = x.SNAP.filter(s => s.unit !== 'bal'); localStorage.setItem('bt-proto-3', JSON.stringify(x)); });
-    await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
+    await t.p.reload(); await t.p.waitForTimeout(400);
     ok(await ev(() => { const s = APP.snap.list('bal', 'FC'); return s.length === 1 && s[0].kind === 'start' && s[0].sc['bal:min'] === 10e6; }), 'startmomentopname aangemaakt bij het laden');
   }
 };
 
 (async () => {
-  const want = process.argv.slice(2), b = await chromium.launch();
+  const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve(); // via http: de opslag overleeft herladen (lib/serve.js)
   let fail = 0;
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx);
-    await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|t55s')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55s'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
+    await ctx.addInitScript(() => { try { /* window.name overleeft herladen, sessionStorage niet altijd */ if (!String(window.name).includes('|t55s')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55s'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-    await p.goto(P.url('#bal')); await p.waitForTimeout(400);
+    await p.goto(srv.url('#bal')); await p.waitForTimeout(400);
     const t = {
       p,
       ok: (c, l) => res.push([!!c, l]),
@@ -168,5 +168,5 @@ const SECTIONS = {
   }
   console.log(fail ? `${fail} FOUT` : 'ALLES OK');
   process.exitCode = fail ? 1 : 0;
-  await b.close();
+  await b.close(); await srv.close();
 })();

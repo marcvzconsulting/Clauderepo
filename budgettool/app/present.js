@@ -117,7 +117,7 @@
   function cashOf(c) {
     return memo('cash', () => {
       const a = B.hasBal(c.ver) ? c.ver : 'FC', b = B.hasBal(c.cmp) && c.cmp !== a ? c.cmp : a === 'BU' ? 'FC' : 'BU', ba = B.bal(a), bb = B.bal(b), am = ba.am, min = ba.liq[0].min;
-      const fm = M12.filter(m => m > am), ms = fm.length ? fm : M12, q = ms.reduce((x, m) => (ba.liq[m].free < ba.liq[x].free ? m : x), ms[0]);
+      const fm = M12.filter(m => m > am), q = B.lowFree(ba).m;
       const rng = fm.length && am >= 0 ? `${MND[fm[0]]}–${MND[11]}` : L('hele jaar', 'full year');
       return { a, b, ba, bb, am, min, q, rng, low: ba.liq[q].free, marg: ba.liq[q].free - min };
     });

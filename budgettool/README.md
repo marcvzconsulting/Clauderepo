@@ -43,7 +43,7 @@ Bij elk script hoort een gelijknamig `.css`-bestand, plus de algemene `app.css`.
 
 ## Tests
 
-De tests staan in `tests/`. Ze gebruiken Playwright met Chromium, en openen `app/index.html` rechtstreeks (`file://`). De CDN-bestanden (lettertypen, ExcelJS, PptxGenJS) komen uit `tests/node_modules`, zodat de tests zonder jsDelivr draaien.
+De tests staan in `tests/`. Ze gebruiken Playwright met Chromium, en openen `app/index.html` rechtstreeks (`file://`). Tests die de pagina herladen en de opslag controleren (`v6-interact`, `flow`, `invoer-flow`, `bal-ui-test`, `bal-snap-test`, `bal-xls-pres-test`) serveren de app via een kleine http-server (`tests/lib/serve.js`): op `file://` gaf Chromium onder CPU-druk de localStorage van de vorige pagina bij herladen soms niet door (na herladen 0 sleutels; in een proef 13 van 36 keer, via http 0 van 72). De CDN-bestanden (lettertypen, ExcelJS, PptxGenJS) komen uit `tests/node_modules`, zodat de tests zonder jsDelivr draaien.
 
 ```bash
 cd budgettool/tests
@@ -57,5 +57,6 @@ R=bal,kas node shot.js   # screenshots op 400/720/1100/1440, licht (NL) en donke
 - `fixtures/baseline-54.json` legt het netto resultaat, de EBITDA en de netto-omzet per maand van versie 5.4 vast (`capture-baseline.js`). Daarmee wordt gecontroleerd dat de W&V niet onbedoeld verandert.
 - `fixtures/save-54.json` is een opgeslagen toestand van 5.4, om te testen dat oude opslag goed laadt.
 - `fixtures/save-54-kopie.json` is een opgeslagen toestand van 5.4 met een forecast die uit het Budget is gekopieerd (`capture-54-kopie.js`, eenmalig op de 5.4-app gedraaid), met het netto resultaat per maand van die forecast.
+- `fixtures/save-54-paar.json` is een opgeslagen toestand van 5.4 met FC4 uit FC1 en de gecombineerde ronde FC3 + Budget 2028, waarna de actuals opnieuw zijn geladen (`capture-54-kopie.js <map> paar`), met het netto resultaat per maand van alle versies.
 - `xls6-test.js` gebruikt LibreOffice (`soffice`) en Python om de geëxporteerde formules na te rekenen.
 - Uitvoer (screenshots, Excel- en PowerPoint-bestanden) gaat naar `tests/out/` of naar `$BT_OUT`.

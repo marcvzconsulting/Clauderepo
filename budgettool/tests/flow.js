@@ -1,15 +1,15 @@
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute');
+const fontroute = require('./lib/fontroute'), serve = require('./lib/serve');
 (async () => {
-  const dir = require('./lib/paths').APP, out = require('./lib/paths').out('shots');
-  const browser = await chromium.launch();
+  const out = require('./lib/paths').out('shots');
+  const browser = await chromium.launch(), srv = await serve(); // via http: de opslag moet herladen overleven (lib/serve.js)
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); await fontroute(ctx); await fontroute.segoe(ctx);
   await ctx.addInitScript(() => { try { localStorage.setItem('bt-lang', 'nl'); } catch (e) {} });
   const page = await ctx.newPage();
-  const errs = [];
+  const errs = [], fail = [];
   page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
-  await page.goto('file://' + dir + '/index.html#schepen');
+  await page.goto(srv.url('#schepen'));
   await page.waitForTimeout(200);
   await page.click('[data-act="vopen"][data-v="6101"]'); await page.waitForTimeout(200); // Kemphaan invullen
   const val = (k, m) => page.$eval(`input.c[data-k="${k}"][data-m="${m}"]`, e => e.value);
@@ -42,7 +42,7 @@ const fontroute = require('./lib/fontroute');
   console.log('CTC apr..dec:', await Promise.all([3,4,5,6,7,8,9,10,11].map(m => val('CTC', m))));
   // 6. als invuller indienen -> blokkade
   await page.click('#ub'); await page.click('#role-tnk'); await page.waitForTimeout(150);
-  await page.goto('file://' + dir + '/index.html#schepen'); await page.waitForTimeout(150);
+  await page.goto(srv.url('#schepen')); await page.waitForTimeout(150);
   await page.click('button[data-act="submit"]'); await page.waitForTimeout(150);
   console.log('dialoog:', (await page.textContent('#dlgf')).replace(/\s+/g, ' ').slice(0, 260));
   await page.screenshot({ path: out + '/flow-blokkade.png' });
@@ -59,23 +59,25 @@ const fontroute = require('./lib/fontroute');
   console.log('status TNK:', await page.evaluate(() => APP.W('TNK', 'FC').st), '| invoer nog bewerkbaar:', await page.$$eval('input.c', a => a.length));
   // 7. beheerder keurt goed
   await page.click('#ub'); await page.click('#role-beheer'); await page.waitForTimeout(150);
-  await page.goto('file://' + dir + '/index.html#ronde'); await page.waitForTimeout(150);
+  await page.goto(srv.url('#ronde')); await page.waitForTimeout(150);
   await page.click('button[data-act="approve"][data-u="TNK"]'); await page.waitForTimeout(150);
   console.log('status TNK na goedkeuren:', await page.evaluate(() => APP.W('TNK', 'FC').st));
   // 8. terugsturen met reden
   await page.click('button[data-act="return"][data-u="P40"]'); await page.fill('#dlgf textarea', 'Graag de vacature crewing-planner pas vanaf september opnemen.'); await page.click('#dlgf button[value="ok"]'); await page.waitForTimeout(150);
   console.log('status P40:', await page.evaluate(() => JSON.stringify(APP.W('P40', 'FC'))));
   // 9. scenario-schuif
-  await page.goto('file://' + dir + '/index.html#scenario'); await page.waitForTimeout(200);
+  await page.goto(srv.url('#scenario')); await page.waitForTimeout(200);
   const before = await page.textContent('#scout .kpi .v');
   await page.$eval('#sl-rate', e => { e.value = -10; e.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.waitForTimeout(100);
   console.log('scenario nr voor/na:', before, '->', await page.textContent('#scout .kpi .v'), '| output', await page.textContent('#out-rate'));
   // 10. opslag na herladen
-  await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(200); // eerst laten bezinken (zie v6-interact)
-  console.log('na herladen TNK:', await page.evaluate(() => APP.W('TNK', 'FC').st), '| log', await page.evaluate(() => APP.ST.LOG.length));
+  const opg = () => page.evaluate(() => ({ st: APP.W('TNK', 'FC').st, log: APP.ST.LOG.length }));
+  const vor = await opg(); await page.reload(); await page.waitForTimeout(200); const na = await opg();
+  console.log('na herladen TNK:', na.st, '| log', na.log);
+  if (na.st !== 'goedgekeurd' || na.log !== vor.log) fail.push(`opslag na herladen: TNK ${na.st}, log ${na.log} (voor herladen ${vor.st}, log ${vor.log})`);
   // 11. dok verschuiven
-  await page.goto('file://' + dir + '/index.html#dokken'); await page.waitForTimeout(150);
+  await page.goto(srv.url('#dokken')); await page.waitForTimeout(150);
   const dc = page.locator('input.c[data-k="dk-6102:d"][data-m="5"]');
   await dc.click(); await dc.fill('6'); await dc.press('Enter'); await page.waitForTimeout(150);
   console.log('dok Poolvos dagen mei/jun:', await page.evaluate(() => BT.data.FC.dk['dk-6102'].d.slice(4, 6).join('/')), '| dokdagen calcV jun:', await page.evaluate(() => BT.calcV('FC', '6102').dock[5]));
@@ -85,6 +87,8 @@ const fontroute = require('./lib/fontroute');
   await page.evaluate(() => (location.hash = 'beheer')); await page.waitForTimeout(80);
   for (const t of ['structuur','rechten','regels','data','proto']) { await page.click(`button[data-k="bt"][data-v="${t}"]`); await page.waitForTimeout(60); }
   console.log('fouten:', errs.length ? errs : 'geen');
+  console.log(fail.length ? 'FOUT ' + fail.join(' | ') : 'controles OK');
+  process.exitCode = fail.length || errs.length ? 1 : 0;
   await page.evaluate(() => localStorage.clear());
-  await browser.close();
+  await browser.close(); await srv.close();
 })();

@@ -3,7 +3,7 @@
 // in de decks Kwartaal RvC en Forecastupdate directie, en de oude kasstroom per kwartaal is weg. Elke sectie op een verse pagina.
 // Gebruik: node bal-xls-pres-test.js [sectie ...]
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
+const fontroute = require('./lib/fontroute'), P = require('./lib/paths'), serve = require('./lib/serve');
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const ExcelJS = require('exceljs/dist/exceljs.min.js'), JSZip = require('jszip');
 const OUT = P.out('out-balxp');
@@ -152,7 +152,7 @@ const SECTIONS = {
   async opgeslagen(t) {
     const { ev, ok, p } = t;
     await ev(d => { localStorage.setItem('bt-deck-1', JSON.stringify(d)); }, { v: 1, tpl: 'rvc', decks: { rvc: oldDeck('rvc', OLDRVC), fc: oldDeck('fc', OLDFC).filter(s => s.type !== 'kas'), maand: oldDeck('maand', ['titel', 'wv']) }, cur: 0 });
-    await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
+    await p.reload(); await p.waitForTimeout(400);
     await t.go('presentatie');
     const d1 = await ev(() => JSON.parse(localStorage.getItem('bt-deck-1')));
     const ty = k => d1.decks[k].map(s => s.type);
@@ -162,7 +162,7 @@ const SECTIONS = {
     ok(ty('maand').join() === 'titel,wv', 'maand ongewijzigd');
     // daarna weggehaald: blijft weg
     await ev(() => { const d = JSON.parse(localStorage.getItem('bt-deck-1')); d.decks.rvc = d.decks.rvc.filter(s => s.type !== 'balans'); localStorage.setItem('bt-deck-1', JSON.stringify(d)); });
-    await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
+    await p.reload(); await p.waitForTimeout(400);
     await t.go('presentatie');
     ok(await ev(() => !JSON.parse(localStorage.getItem('bt-deck-1')).decks.rvc.some(s => s.type === 'balans')), 'weggehaalde dia komt niet terug');
   },
@@ -180,7 +180,7 @@ const SECTIONS = {
 };
 
 (async () => {
-  const want = process.argv.slice(2), b = await chromium.launch();
+  const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve(); // via http: de opslag overleeft herladen (lib/serve.js)
   let fail = 0;
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
@@ -190,7 +190,7 @@ const SECTIONS = {
     const p = await ctx.newPage(), errs = [], res = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await p.exposeFunction('__saveNode', (n, b64) => { fs.writeFileSync(path.join(OUT, n), Buffer.from(b64, 'base64')); return true; });
-    await p.goto(P.url('#start')); await p.waitForTimeout(400);
+    await p.goto(srv.url('#start')); await p.waitForTimeout(400);
     const t = {
       p,
       ok: (c, l) => res.push([!!c, l]),
@@ -206,5 +206,5 @@ const SECTIONS = {
   }
   console.log(fail ? `${fail} FOUT` : 'ALLES OK');
   process.exitCode = fail ? 1 : 0;
-  await b.close();
+  await b.close(); await srv.close();
 })();

@@ -1,7 +1,7 @@
 // Test v5.5: scherm Balans & kasstroom (#bal) en de aansluitingen in app.js. Elke sectie op een verse pagina.
 // Gebruik: node bal-ui-test.js [sectie ...]
 const { chromium } = require('playwright');
-const fontroute = require('./lib/fontroute'), P = require('./lib/paths');
+const fontroute = require('./lib/fontroute'), P = require('./lib/paths'), serve = require('./lib/serve');
 
 const SECTIONS = {
   // invoer kaart 2, logboek, ongedaan maken, vergrendelde actualmaand
@@ -83,6 +83,78 @@ const SECTIONS = {
     ok(await ev(() => BT.data.FC.bal.wc.trrec[6] == null), 'streepje geweigerd');
     ok(await ev(() => BT.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5)), 'balans sluit');
   },
+  // B.bal: binnen één scherm één berekening per versie (cache), daarbuiten en na een wijziging altijd vers
+  async cache(t) {
+    const { ev, ok, setCell } = t;
+    for (const r of ['bal', 'kas', 'start']) {
+      await ev(r => { location.hash = '#' + r; }, r); await t.p.waitForTimeout(300);
+      const x = await ev(() => {
+        const orig = BT.bal, seen = {}; let n = 0;
+        BT.bal = (v, sc) => { const y = orig(v, sc); n++; const k = v + (sc ? '|' + JSON.stringify(sc) : ''); (seen[k] = seen[k] || new Set()).add(y); return y; };
+        try { APP.render(); } finally { BT.bal = orig; }
+        return { n, per: Object.fromEntries(Object.entries(seen).map(([k, s]) => [k, s.size])) };
+      });
+      ok(x.n >= 1 && Object.values(x.per).every(c => c === 1), `#${r}: B.bal één keer per versie berekend (${x.n} aanroepen: ${JSON.stringify(x.per)})`);
+    }
+    await ev(() => { location.hash = '#bal'; }); await t.p.waitForTimeout(300);
+    // buiten een scherm: een directe wijziging in de data is meteen zichtbaar
+    ok(await ev(() => {
+      const P = BT.data.FC.bal, a = BT.bal('FC').bs[11].cash; P.capex = P.capex || Array(12).fill(null);
+      const x = P.capex[6]; P.capex[6] = (+x || 0) + 1e6; const b = BT.bal('FC').bs[11].cash; P.capex[6] = x;
+      return Math.abs(a - b - 1e6) < 0.5;
+    }), 'buiten een scherm rekent B.bal vers');
+    // binnen een scherm: dezelfde uitkomst, maar na wijzigen en ongedaan maken weer vers
+    const s = await ev(() => BT.balScope(() => {
+      const a = BT.bal('FC'), a2 = BT.bal('FC'), x = +((BT.data.FC.bal.capex || [])[6]) || 0;
+      APP.apply([{ path: ['bal', 'capex', 6], v: x + 1e6, unit: 'bal', obj: 'Balans & kasstroom', regel: 'Nieuwbouw en overige vlootinvesteringen', m: 6, fmt: n => String(n) }], 'test', '', 'FC');
+      const b = BT.bal('FC'); APP.undo(); const c = BT.bal('FC');
+      return { same: a === a2, d: a.bs[11].cash - b.bs[11].cash, back: Math.abs(c.bs[11].cash - a.bs[11].cash) < 0.5 };
+    }));
+    ok(s.same && Math.abs(s.d - 1e6) < 0.5 && s.back, `binnen een scherm: zelfde uitkomst, na wijzigen en ongedaan maken vers (${JSON.stringify(s)})`);
+    // celuitleg van een ingevulde werkkapitaalstand: 'berekend zou … zijn' laat de eigen invoer weg, ook binnen een scherm
+    await setCell('wc:trrec', 5, '12.000.000');
+    const exp = await ev(() => { const a = BT.data.FC.bal.wc.trrec, x = a[5]; a[5] = null; const v = BT.bal('FC').wc.trrec.v[5]; a[5] = x; return v; });
+    const txt = await ev(() => BT.balScope(() => { BT.bal('FC'); document.querySelector('#view input.c[data-k="wc:trrec"][data-m="5"]').focus(); return document.querySelector('#celbar').textContent; }));
+    const mt = /berekend zou ([\d.]+) zijn/.exec(txt), got = mt ? +mt[1].replace(/\./g, '') : NaN;
+    ok(Math.abs(got - exp) < 1 && Math.abs(exp - 12e6) > 1, `celuitleg: berekend zonder de eigen invoer (${got} tegen ${Math.round(exp)})`);
+  },
+  // laagste vrije kas: overal over de forecastmaanden (zonder actuals het hele jaar), met het venster in de tekst
+  async laagsteVrijeKas(t) {
+    const { ev, ok } = t;
+    const num = s => +String(s).replace(/\./g, '').replace(',', '.').replace('−', '-');
+    // februari (actual) krijgt veel niet vrij beschikbare kas: het laagste punt over twaalf maanden ligt dan in de actuals
+    const r = await ev(() => {
+      const P = BT.data.FC.bal; P.restr = P.restr || Array(12).fill(null); P.restr[1] = 60e6; APP.render();
+      const b = BT.bal('FC'), ms = [3, 4, 5, 6, 7, 8, 9, 10, 11], m = ms.reduce((x, k) => (b.liq[k].free < b.liq[x].free ? k : x), 3);
+      const k = [...document.querySelectorAll('#view .kpi')].find(e => /Laagste vrije kas/.test(e.querySelector('h3').textContent));
+      const fig = [...document.querySelectorAll('#view .figbar h2')].map(e => e.textContent).find(s => /Free Cash|vrije kas/.test(s));
+      return { all: Math.min(...b.liq.map(x => x.free)), fc: b.liq[m].free, mnd: APP.B.MND[m], h3: k.querySelector('h3').textContent, v: k.querySelector('.v').firstChild.textContent, d: k.querySelector('.d').textContent, fig };
+    });
+    ok(r.all < r.fc - 1e6, 'opzet: het laagste punt over twaalf maanden ligt in een actualmaand');
+    ok(/apr–dec/.test(r.h3), `kerncijfer noemt het venster apr–dec (${r.h3})`);
+    ok(Math.abs(num(r.v) - r.fc / 1e6) < 0.051 && r.d.startsWith(r.mnd), `kerncijfer: laagste stand in apr–dec (${r.v} in ${r.d.slice(0, 12)}, verwacht ${(r.fc / 1e6).toFixed(1)} in ${r.mnd})`);
+    ok(/apr–dec/.test(r.fig) && r.fig.includes(r.mnd) && !/ feb\b/.test(r.fig), `grafiektitel over apr–dec (${r.fig})`);
+    // het rapport Balans & kasstroom gebruikt dezelfde kerncijfers
+    await ev(() => { location.hash = '#kas'; }); await t.p.waitForTimeout(300);
+    ok(await ev(() => [...document.querySelectorAll('#view .kpi h3')].some(e => /Laagste vrije kas apr–dec/.test(e.textContent))), 'rapport: kerncijfer met venster');
+    // een budget heeft geen actuals: het hele jaar
+    await ev(() => { APP.S.ver = 'BU'; APP.S.cmp = 'FC'; location.hash = '#bal'; }); await t.p.waitForTimeout(300);
+    ok(await ev(() => [...document.querySelectorAll('#view .kpi h3')].some(e => /Laagste vrije kas jan–dec/.test(e.textContent))), 'budget: jan–dec');
+  },
+  // logboek: verkoopregels bewaren volledige Nederlandse maandnamen; in het Engels getoond als Engelse maandnamen
+  async logEngels(t) {
+    const { ev, ok } = t;
+    await t.p.selectOption('#view select[data-chg="salef"][data-id="sale-6202"][data-f="m"]', '9'); await t.p.waitForTimeout(150);
+    ok(await ev(() => APP.ST.LOG[0].regel === 'Verkoopmaand' && APP.ST.LOG[0].van === 'september' && APP.ST.LOG[0].naar === 'oktober'), 'verkoopmaand in het Nederlands opgeslagen');
+    await ev(() => { const e = APP.ST.LOG[0]; APP.ST.LOG.unshift({ ...e, regel: 'Verkoop toegevoegd', van: '–', naar: 'juni · 4.200.000' }); });
+    await ev(() => { APP.ACT.lang({ dataset: { v: 'en' } }); location.hash = '#log'; }); await t.p.waitForTimeout(300);
+    const rows = await ev(() => [...document.querySelectorAll('#view tbody tr')].slice(0, 2).map(r => r.textContent));
+    ok(/June · 4,200,000/.test(rows[0]) && !/juni/.test(rows[0]), 'Engels: toegevoegde verkoop met Engelse maand (' + rows[0].slice(0, 160) + ')');
+    ok(await ev(() => APP.logV('september · 4.200.000', 'nl') === 'September · 4,200,000'), 'APP.logV (ook de Excel-export van het logboek) vertaalt de maand');
+    ok(/September/.test(rows[1]) && /October/.test(rows[1]) && !/september|oktober/.test(rows[1]), 'Engels: verkoopmaand van en naar in het Engels (' + rows[1].slice(0, 160) + ')');
+    await ev(() => { APP.ACT.lang({ dataset: { v: 'nl' } }); }); await t.p.waitForTimeout(150);
+    ok(await ev(() => /oktober/.test([...document.querySelectorAll('#view tbody tr')][1].textContent)), 'Nederlands: ongewijzigd');
+  },
   // verkoop verwijderen, terugzetten, verschuiven, toevoegen
   async verkoopWegEnTerug(t) {
     const { ev, ok } = t;
@@ -121,7 +193,7 @@ const SECTIONS = {
     ok(await ev(() => /eindbalans/i.test(document.querySelector('#view').textContent) && !!document.querySelector('#view [data-bx="bs:cash:y"]') && !document.querySelector('#view input.c')), 'Actual 2026: alleen de eindbalans');
     await ev(() => { APP.S.ver = 'BU'; APP.S.cmp = 'FC'; APP.render(); });
     ok(await ev(() => !document.querySelector('#view input.c') && !!document.querySelector('#view [data-bx="cf:net:y"]')), 'Budget (definitief): alleen lezen, wel overzichten');
-    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
+    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.reload(); await t.p.waitForTimeout(400);
     ok(await ev(() => /Balance sheet & cash flow/.test(document.querySelector('#view h1').textContent) && /Cash at bank/.test(document.querySelector('#view').textContent)), 'Engels: Balance sheet & cash flow, regelnamen Engels');
   },
   // Afschrijvingen & activa: kaart wordt link, keuze balansregel, stoptekst bij verkoop
@@ -140,15 +212,15 @@ const SECTIONS = {
 };
 
 (async () => {
-  const want = process.argv.slice(2), b = await chromium.launch();
+  const want = process.argv.slice(2), b = await chromium.launch(), srv = await serve(); // via http: de opslag overleeft herladen (lib/serve.js)
   let fail = 0;
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx);
-    await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|t55')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
+    await ctx.addInitScript(() => { try { /* window.name overleeft herladen, sessionStorage niet altijd */ if (!String(window.name).includes('|t55')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-    await p.goto(P.url('#bal')); await p.waitForTimeout(400);
+    await p.goto(srv.url('#bal')); await p.waitForTimeout(400);
     const t = {
       p,
       ok: (c, l) => res.push([!!c, l]),
@@ -165,5 +237,5 @@ const SECTIONS = {
   }
   console.log(fail ? `${fail} FOUT` : 'ALLES OK');
   process.exitCode = fail ? 1 : 0;
-  await b.close();
+  await b.close(); await srv.close();
 })();
