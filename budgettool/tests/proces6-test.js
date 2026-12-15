@@ -33,13 +33,13 @@ const fontroute = require('./lib/fontroute');
   // filter via de soort in de CTV-rij
   await page.click('#ck-unit tr:has-text("Crew Transfer") button.ckcat'); await page.waitForTimeout(250);
   ok(await ev(() => APP.S.ckF.u === 'CTV' && APP.S.ckF.c === 'dagen'), 'klik op de soort filtert op CTV en dagen');
-  ok(await page.$$eval('#ck-list ul.ckl li', l => l.length) === 1 && (await txt('#ck-list')).includes('1 van 3 punten met deze filters'), 'lijst toont 1 van 3 punten', await txt('#ck-list'));
+  ok(await page.$$eval('#ck-list ul.ckl li', l => l.length) === 1 && (await txt('#ck-list')).includes('1 van 5 punten met deze filters'), 'lijst toont 1 van 5 punten (5.5: twee punten van Balans & kasstroom erbij)', await txt('#ck-list'));
   ok(await page.$eval('#ck-list select[data-k="u"]', s => s.value) === 'CTV', 'keuzelijst onderdeel staat op Crew Transfer');
   await page.click('[data-act="ckclr"]'); await page.waitForTimeout(200);
   await page.fill('#ck-list input[data-k="q"]', 'zeemeeuw'); await page.press('#ck-list input[data-k="q"]', 'Enter'); await page.waitForTimeout(250);
   ok(await page.$$eval('#ck-list ul.ckl li', l => l.length === 1 && l[0].textContent.includes('Zeemeeuw')), 'zoeken "zeemeeuw": één punt');
   await page.click('[data-act="ckclr"]'); await page.waitForTimeout(200);
-  ok(await page.$$eval('#ck-list ul.ckl li', l => l.length) === 3, 'filters wissen: alle 3 punten');
+  ok(await page.$$eval('#ck-list ul.ckl li', l => l.length) === 5, 'filters wissen: alle 5 punten');
   // doorklik naar het schip
   const fixB = await page.$('#ck-list li:has-text("Pijlstaart") button[data-act="pfix"]');
   ok(!!fixB && (await fixB.textContent()).trim() === 'Naar het schip' && JSON.parse(await fixB.getAttribute('data-fix')).vid === '6417', 'knop "Naar het schip" met vid 6417');

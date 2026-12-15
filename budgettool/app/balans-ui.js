@@ -12,7 +12,7 @@
     'Minimale liquiditeit': 'Minimum liquidity', 'Uit de W&V': 'From the P&L', 'Uit kaart 1 Verkoop van schepen': 'From card 1 Sale of vessels',
     'Stand eind maand; jaarkolom = december': 'Balance at month end; year column = December', 'Positief bedrag; vermindert Mortgage loans': 'Positive amount; reduces Mortgage loans',
     'Positief = uitkering': 'Positive = distribution', 'Positief = kas in, bijvoorbeeld een kapitaalstorting': 'Positive = cash in, for example a capital contribution',
-    'Onderpand en andere kas die niet vrij beschikbaar is': 'Collateral and other cash that is not freely available', 'Buffer die u vrij wilt houden': 'Buffer you want to keep free',
+    'Onderpand en andere kas die niet vrij beschikbaar is': 'Collateral and other cash that is not freely available', 'Buffer die je vrij wilt houden': 'Buffer you want to keep free',
     'Gaat naar Fleet en de kasstroom': 'Goes to Fleet and the cash flow', 'dokkosten + vloot + overige activa': 'drydock cost + fleet + other assets',
     'Kas − niet vrij beschikbare kas': 'Cash − restricted cash', 'Free Cash excl. − contingency reserve': 'Free Cash excl. − contingency reserve'
   });
@@ -170,7 +170,7 @@
       inp('loan'),
       ro('afl', 'Aflossing bij verkoop', { f: 'Uit kaart 1 Verkoop van schepen', fx: m => { const s = b.sales.filter(x => x.m === m && x.afl); return s.length ? s.map(x => `${vName(x.vid)} ${F.n(x.afl)}`).join(' + ') : L('geen verkoop met aflossing in deze maand', 'no sale with repayment this month'); } }),
       ro('mort', 'Mortgage loans', { lit: 1, b: 1, f: 'Stand eind maand; jaarkolom = december', fx: m => L(`stand vorige maand − aflossing + nieuwe leningen − aflossing bij verkoop = ${F.n(b.bs[m].mortgage)}`, `previous month − repayment + new loans − repayment on sale = ${F.n(b.bs[m].mortgage)}`) }),
-      gh(4, 'Werkkapitaal en voorzieningen', 'Working capital and provisions', L('Stand eind maand. Vul de standen in die u wilt vastleggen; daartussen loopt de stand lineair. Leeg = berekend (grijs); is december leeg, dan geldt het voorstel.', 'Balance at month end. Enter the balances you want to fix; in between the balance runs linearly. Empty = calculated (grey); if December is empty, the proposal applies.')),
+      gh(4, 'Werkkapitaal en voorzieningen', 'Working capital and provisions', L('Stand eind maand. Vul de standen in die je wilt vastleggen; daartussen loopt de stand lineair. Leeg = berekend (grijs); is december leeg, dan geldt het voorstel.', 'Balance at month end. Enter the balances you want to fix; in between the balance runs linearly. Empty = calculated (grey); if December is empty, the proposal applies.')),
       ...B.WCK.map(wcRow),
       gh(5, 'Eigen vermogen', 'Equity', L('Het netto resultaat komt uit de W&V.', 'The net result comes from the P&L.')),
       ro('nr', 'Netto resultaat', { f: 'Uit de W&V', fav: 1, fx: m => L(`netto resultaat ${MND[m]} uit de W&V`, `net result ${MND[m]} from the P&L`) }),
@@ -179,7 +179,7 @@
       ro('eq', "Shareholders' equity", { lit: 1, b: 1, f: 'Stand eind maand; jaarkolom = december', fx: m => L(`stand vorige maand + netto resultaat − dividend + overige mutaties = ${F.n(b.bs[m].equity)}`, `previous month + net result − dividend + other changes = ${F.n(b.bs[m].equity)}`) }),
       gh(6, 'Liquiditeit', 'Liquidity', L('De grafiek staat onder dit raster.', 'The chart is below this grid.'), minH),
       inp('restr', { f: 'Onderpand en andere kas die niet vrij beschikbaar is' }),
-      inp('cont', { f: 'Buffer die u vrij wilt houden' }),
+      inp('cont', { f: 'Buffer die je vrij wilt houden' }),
       ro('cash', 'Total Cash', { lit: 1, b: 1, fav: 1, f: 'Stand eind maand; jaarkolom = december', fx: m => L(`Cash at bank eind ${MND[m]} uit de kasstroom`, `Cash at bank at the end of ${MND[m]} from the cash flow`) }),
       ro('free', 'Free Cash excl. Contingency Reserve', { lit: 1, t: 1, fav: 1, f: 'Kas − niet vrij beschikbare kas', fx: m => `${F.n(b.liq[m].cash)} − ${F.n(b.liq[m].restr)} = ${F.n(b.liq[m].free)}` }),
       ro('freeInc', 'Free Cash incl. Contingency Reserve', { lit: 1, fav: 1, f: 'Free Cash excl. − contingency reserve', fx: m => `${F.n(b.liq[m].free)} − ${F.n(b.liq[m].cont)} = ${F.n(b.liq[m].freeInc)}` })
@@ -314,7 +314,7 @@
           ${A.kpi(H`${L('Netto schuld eind jaar', 'Net debt at year end')}${info('bal-nd')}`, F.n(nd(end) / 1e6, 1), MLNU(), ce ? `${F.dm(nd(end) - nd(ce))} ${vs}` : '–', ce ? cls(nd(ce) - nd(end), 5e4) : '')}
           ${A.kpi(H`${L('Laagste vrije kas', 'Lowest free cash')}${info('bal-low')}`, F.n(low.v / 1e6, 1), MLNU(), L(`${MND[low.m]} · minimum ${F.m(b.liq[0].min)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`, `${MND[low.m]} · minimum ${F.m(b.liq[0].min)}${lowB != null ? ` · ${B.short(cmp)} ${F.m(lowB)}` : ''}`), low.v < b.liq[0].min ? 'neg' : '')}
         </div>
-        ${A.uitleg(L('De balans en de kasstroom per maand volgen uit de W&V, Dokkingen, Afschrijvingen & activa en de zes kaarten hieronder. De kas volgt uit de kasstroom; de balans sluit doordat alles op elkaar is afgestemd, zonder sluitpost.', 'The balance sheet and the cash flow by month follow from the P&L, Drydockings, Depreciation & assets and the six cards below. Cash follows from the cash flow; the balance sheet balances because everything is reconciled, without a balancing item.'), L('Regelnamen van de overzichten zijn Engels, zoals in het scheepstemplate. Maanden met actuals zijn vergrendeld. Werkkapitaal vult u in als stand eind maand: tussen de ingevulde maanden loopt de stand lineair, en is december leeg, dan rekent de tool een voorstel uit de netto-omzet.', 'The line names of the statements are in English, as in the vessel template. Months with actuals are locked. Working capital is entered as the balance at month end: between the entered months the balance runs linearly, and if December is empty, the tool calculates a proposal from net revenue.'))}
+        ${A.uitleg(L('De balans en de kasstroom per maand volgen uit de W&V, Dokkingen, Afschrijvingen & activa en de zes kaarten hieronder. De kas volgt uit de kasstroom; de balans sluit doordat alles op elkaar is afgestemd, zonder sluitpost.', 'The balance sheet and the cash flow by month follow from the P&L, Drydockings, Depreciation & assets and the six cards below. Cash follows from the cash flow; the balance sheet balances because everything is reconciled, without a balancing item.'), L('Regelnamen van de overzichten zijn Engels, zoals in het scheepstemplate. Maanden met actuals zijn vergrendeld. Werkkapitaal vul je in als stand eind maand: tussen de ingevulde maanden loopt de stand lineair, en is december leeg, dan rekent de tool een voorstel uit de netto-omzet.', 'The line names of the statements are in English, as in the vessel template. Months with actuals are locked. Working capital is entered as the balance at month end: between the entered months the balance runs linearly, and if December is empty, the tool calculates a proposal from net revenue.'))}
         ${A.unitBar('bal')}
         ${saleCard(ver, cmp, b, ed)}
         ${A.grid({ rows: gridRows(ver, c, cpD, ed), cur: c, cmp: cpD || { fy: {} }, cmpLabel: B.vn(cmp), path: ['bal'], kind: 'bal', id: 'grp', ctx: 'Balans & kasstroom', unitId: 'bal', editable: m => ed && m > am })}
@@ -325,5 +325,32 @@
     }
   };
 
-  Object.assign(A, { balTable, liqFigure, balPerSeg: perSeg, balOverviews: overviews, balHerkomst: herkomst });
+  /* ---------- controles ---------- */
+  // Controles van Balans & kasstroom: err blokkeert indienen, warn niet, info is een melding (op Checks bij de waarschuwingen).
+  // Minimum en werkkapitaal gelden voor de open maanden; in de actualmaanden valt niets meer te kiezen.
+  I.add({ 'Verkoop teruggezet': 'Sale restored' });
+  function checkBal(ver = S.ver) {
+    const out = { err: [], warn: [], info: [] }, b = B.bal(ver);
+    if (!b) return out;
+    const am = b.am, D = B.data[ver], base = { go: 'bal', kind: 'bal' }, open = M12.filter(m => m > am);
+    const ms = xs => xs.map(m => MND[m]).join(', ');
+    const nc = b.bs.findIndex(x => Math.abs(x.chk) >= 0.5);
+    if (nc >= 0) out.err.push({ ...base, t: L(`De balans sluit niet in ${MND[nc]} (verschil ${F.n(b.bs[nc].chk)})`, `The balance sheet does not balance in ${MND[nc]} (difference ${F.n(b.bs[nc].chk)})`) });
+    b.sales.forEach(x => {
+      if (x.m < 0 || x.m > 11 || !x.afl) return;
+      const stand = b.bs[x.m].mortgage + b.parts.afl[x.m]; // leningstand in de verkoopmaand vóór de aflossingen bij verkoop
+      if (x.afl > stand + 0.5) out.err.push({ ...base, vid: x.vid, t: L(`${vName(x.vid)}: aflossing bij verkoop ${F.n(x.afl)} is hoger dan de leningstand ${F.n(stand)}`, `${vName(x.vid)}: repayment on sale ${F.n(x.afl)} is higher than the loan balance ${F.n(stand)}`) });
+    });
+    const low = open.filter(m => b.liq[m].free < b.liq[m].min);
+    if (low.length) out.warn.push({ ...base, t: L(`Free Cash excl. Contingency Reserve onder Min Liquidity in ${ms(low)}`, `Free Cash excl. Contingency Reserve below Min Liquidity in ${ms(low)}`) });
+    b.sales.forEach(x => { if (x.m >= 0 && x.m < 12 && +((D.top || {}).oi || [])[x.m]) out.warn.push({ ...base, vid: x.vid, t: L(`${vName(x.vid)}: boekwinst mogelijk dubbel; in ${MND[x.m]} staat ook other income met de hand`, `${vName(x.vid)}: book gain possibly counted twice; ${MND[x.m]} also has other income entered by hand`) }); });
+    const nd = 11 > am ? ['trrec', 'trpay'].filter(k => !b.wc[k].dec) : [];
+    if (nd.length) out.warn.push({ ...base, t: L(`Werkkapitaalvoorstel niet beoordeeld: december leeg bij ${nd.map(BSLAB).join(' en ')}`, `Working capital proposal not reviewed: December empty for ${nd.map(BSLAB).join(' and ')}`) });
+    if (Math.abs(b.alloc.d) >= 1000) out.warn.push({ ...base, t: L(`De toewijzing van Fleet sluit niet aan (${F.n(b.alloc.d)})`, `The allocation of Fleet does not reconcile (${F.n(b.alloc.d)})`) });
+    const syn = B.LEDGER && B.LEDGER.synced;
+    b.unexpl.forEach((u, m) => { if (u != null && Math.abs(u) >= 0.5) out.info.push({ ...base, t: syn ? L(`Niet verklaard kasverschil in ${A.MLONG.nl[m]}: ${F.n(u)}`, `Unexplained cash difference in ${A.MLONG.en[m]}: ${F.n(u)}`) : L(`Niet verklaard kasverschil in ${A.MLONG.nl[m]}: ${F.n(u)}; laad de actuals opnieuw`, `Unexplained cash difference in ${A.MLONG.en[m]}: ${F.n(u)}; reload the actuals`) }); });
+    return out;
+  }
+
+  Object.assign(A, { balTable, liqFigure, balPerSeg: perSeg, balOverviews: overviews, balHerkomst: herkomst, checkBal });
 })();

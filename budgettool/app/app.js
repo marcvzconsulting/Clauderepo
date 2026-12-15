@@ -225,6 +225,11 @@ window.APP = (() => {
       if (Array.isArray(x.SNAP)) ST.SNAP = x.SNAP;
       if (x.sync) { B.LEDGER.synced = true; if (x.actT) B.LEDGER.act = x.actT; }
       B.VERS.forEach(v => { if (x.data && x.data[v.id]) B.balMigrate(v.id, { old: old[v.id], seedOa: seedOa[v.id], synced: B.LEDGER.synced }); });
+      // opslag van vóór 5.5: Balans & kasstroom krijgt de beginopname van de ronde (de balans is dan nog die uit de seed)
+      if (ST.SNAP.length && B.hasBal('FC') && inRound('bal', 'FC') && !ST.SNAP.some(s => s.unit === 'bal' && s.ver === 'FC')) {
+        ST.SNAP.push({ id: 'seed-s-bal', ver: 'FC', unit: 'bal', t: '8 apr 09:00', wie: 'Sanne Visser', kind: 'start', note: 'Ronde geopend', ...snapData('bal', 'FC') });
+        ST.SNAP.sort((a, b) => tkey(b.t) - tkey(a.t));
+      }
       if (USERS[x.role]) S.role = x.role;
       S.uitleg = x.uitleg !== false;
       if (B.ver(x.ver)) S.ver = x.ver;
@@ -343,6 +348,7 @@ window.APP = (() => {
     const add = r => { out.err.push(...r.err); out.warn.push(...r.warn); };
     if (isBiz(uid)) VES.filter(v => v.biz === uid && B.data[ver].fleet[v.id]).forEach(v => add(checkVessel(v.id, ver)));
     else if (isEnt(uid)) B.entCC(uid).forEach(c => add(checkCC(c.id, ver)));
+    else if (uid === 'bal' && window.APP && window.APP.checkBal) { const r = window.APP.checkBal(ver); add({ err: r.err, warn: r.warn.concat(r.info.map(x => ({ ...x, info: 1 }))) }); }
     add(dqUnit(uid, ver));
     return out;
   }
@@ -455,6 +461,7 @@ window.APP = (() => {
   function rowMeta(key) {
     const p = key.split(':'), kind = p[0] === 'ga' ? 'cc' : p[0];
     if (kind === 'v' && p[2] === 'ov') { const r = VROW[p[3]] || { k: p[3], l: p[3], u: 'USD' }; return { kind, sid: p[1], obj: (ves(p[1]) || {}).naam || p[1], regel: r.l, r, path: ['v', p[1], 'ov', p[3]], ov: 1 }; }
+    if (kind === 'sale') { const x = listMeta('sale', p[1]), k = p[2] || 'naam', regel = SCREG[k] || k; return { kind, sid: p[1], obj: x ? (ves(x.vid) || {}).naam || x.vid : p[1], regel, r: { k, l: regel, u: k === 'm' ? '' : 'USD' }, path: ['sale', p[1], k] }; }
     if (kind === 'bal') { const wc = p[1] === 'wc', r = BALROW[wc ? 'wc:' + p[2] : p[1]] || { k: p[p.length - 1], l: p[p.length - 1], u: 'USD' }; return { kind, sid: 'bal', obj: 'Balans & kasstroom', regel: r.l, r, path: p.slice(), ...(wc ? { ov: 1 } : {}) }; }
     const sid = kind === 'top' ? 'top' : p[1], k = kind === 'top' ? p[1] : p[2];
     const rows = { v: VROWS, cc: GROWS, top: TROWS, dk: DKROWS, afs: AFROWS, oa: OAROWS }[kind] || [];
@@ -487,8 +494,17 @@ window.APP = (() => {
     });
     const o = { d, mt: methFor(uid, ver), rm };
     if (uid === 'afs' && D) o.sc = scData(ver);
+    if (uid === 'bal' && D && D.bal) {
+      o.sc = { 'bal:min': +D.bal.min || 0 };
+      Object.entries(D.sale || {}).forEach(([id, x]) => {
+        if (!x) return;
+        rm[`sale:${id}`] = { vid: x.vid, m: +x.m, opbr: +x.opbr || 0, kost: +x.kost || 0, afl: +x.afl || 0, src: x.src };
+        SALEK.forEach(k => (o.sc[`sale:${id}:${k}`] = k === 'm' ? +x.m : +x[k] || 0));
+      });
+    }
     return o;
   };
+  const SALEK = ['m', 'opbr', 'kost', 'afl'];
   // Instellingen van Afschrijvingen & activa in een momentopname (sc): boekwaarde bestaande dokkingen per schip ('afs:<schip>:bv')
   // en per soort dokking de termijn ('dset:<soort>:mnd') en of hij de vorige dokking vervangt ('dset:<soort>:repl', 1/0)
   function scData(ver) {
@@ -498,15 +514,28 @@ window.APP = (() => {
     return o;
   }
   // Een instelling als tekstregel: objectnaam, regel (opslag NL) en de waarde als tekst
-  const SCREG = { bv: 'Boekwaarde bestaande dokkingen 1 jan', mnd: 'Afschrijvingstermijn', repl: 'Vervangt vorige dokking' };
+  const SCREG = { bv: 'Boekwaarde bestaande dokkingen 1 jan', mnd: 'Afschrijvingstermijn', repl: 'Vervangt vorige dokking',
+    min: 'Minimale liquiditeit', m: 'Verkoopmaand', opbr: 'Opbrengst', kost: 'Commissie en kosten', afl: 'Aflossing bij verkoop' };
   const scMeta = key => {
     const [g, id, k] = key.split(':'), regel = SCREG[k] || k;
+    if (g === 'bal') return { kind: 'bal', sid: 'bal', obj: 'Balans & kasstroom', regel: SCREG[id] || id, r: { k: id, l: SCREG[id] || id, u: 'USD' }, path: ['bal', id] };
+    if (g === 'sale') return rowMeta(key);
     return { kind: g, sid: id, obj: g === 'afs' ? (ves(id) || {}).naam || id : B.dtype(id).naam, regel, r: { k, l: regel, u: '' }, path: [g, id, k] };
   };
-  const scTxt = (key, v) => { const k = key.split(':').pop(); return v == null ? '–' : k === 'bv' ? F.n(+v || 0) : k === 'mnd' ? `${v} maanden` : v ? 'ja' : 'nee'; };
+  const scTxt = (key, v) => { const k = key.split(':').pop(); return v == null ? '–' : k === 'm' ? I.M.nl[+v] || '–' : SCNUM.includes(k) ? F.n(+v || 0) : k === 'mnd' ? `${v} maanden` : v ? 'ja' : 'nee'; };
+  const SCNUM = ['bv', 'min', 'opbr', 'kost', 'afl'];
+  // Korte omschrijving van een verkoop (opslag in het Nederlands): schip · maand · opbrengst
+  const saleDesc = x => `${(ves(x.vid) || {}).naam || x.vid} · ${I.M.nl[+x.m] || ''} · ${F.n(+x.opbr || 0)}`;
   // Wijziging om een instelling terug te zetten (voor herstel); null als hij al gelijk is
   function scChange(ver, key, v, uid) {
     const D = B.data[ver], m = scMeta(key), k = m.r.k;
+    if (m.kind === 'bal') { const cur = +((D.bal || {})[k]) || 0; return cur === +v ? null : { path: ['bal', k], v: +v || 0, unit: uid, obj: m.obj, regel: m.regel, m: null, fmt: n => F.n(+n || 0) }; }
+    if (m.kind === 'sale') {
+      const x = (D.sale || {})[m.sid]; // een verkoop die nu niet bestaat komt als geheel terug (rm)
+      if (!x || (k === 'm' ? +x.m : +x[k] || 0) === +v) return null;
+      return k === 'm' ? { path: ['sale', m.sid, 'm'], v: +v, unit: uid, obj: m.obj, regel: m.regel, m: +v, van: scTxt(key, +x.m), naar: scTxt(key, +v) }
+        : { path: ['sale', m.sid, k], v: +v || 0, unit: uid, obj: m.obj, regel: m.regel, m: +x.m, fmt: n => F.n(+n || 0) };
+    }
     if (k === 'bv') { const cur = +((D.afs || {})[m.sid] || {}).bv || 0; return cur === +v ? null : { path: ['afs', m.sid, 'bv'], v: Math.round(+v || 0), unit: uid, obj: m.obj, regel: m.regel, m: null, fmt: n => F.n(+n || 0) }; }
     const x = B.dterm(ver, m.sid), cur = k === 'mnd' ? +x.mnd : x.repl ? 1 : 0;
     if (cur === +v) return null;
@@ -547,10 +576,11 @@ window.APP = (() => {
       const head = [];
       Object.keys({ ...(a.rm || {}), ...(b.rm || {}) }).forEach(k => {
         const x = (a.rm || {})[k], y = (b.rm || {})[k], g = k.split(':')[0], meta = rowMeta(k + ':' + (g === 'dk' ? 'type' : 'naam'));
-        const desc = r => (g === 'dk' ? `${I.nl(B.dtype(r.type).naam)}${r.note ? ' · ' + r.note : ''}` : `${r.naam} · ${r.ent}`);
+        const desc = r => (g === 'dk' ? `${I.nl(B.dtype(r.type).naam)}${r.note ? ' · ' + r.note : ''}` : g === 'sale' ? saleDesc(r) : `${r.naam} · ${r.ent}`);
+        const RG = { dk: ['Dokregel toegevoegd', 'Dokregel verwijderd'], oa: ['Activum toegevoegd', 'Activum verwijderd'], sale: ['Verkoop toegevoegd', 'Verkoop verwijderd'] }[g] || ['Toegevoegd', 'Verwijderd'];
         if (x && y && g === 'dk' && x.type !== y.type) head.push({ key: k + ':type', ...meta, m: null, old: I.nl(B.dtype(x.type).naam), nu: I.nl(B.dtype(y.type).naam), d: 0, txt: 1 });
-        else if (!x && y && a.rm) head.push({ key: k + ':add', ...meta, regel: g === 'dk' ? 'Dokregel toegevoegd' : 'Activum toegevoegd', m: null, old: '–', nu: desc(y), d: 0, txt: 1 });
-        else if (x && !y && b.rm) head.push({ key: k + ':del', ...meta, regel: g === 'dk' ? 'Dokregel verwijderd' : 'Activum verwijderd', m: null, old: desc(x), nu: '–', d: 0, txt: 1 });
+        else if (!x && y && a.rm) head.push({ key: k + ':add', ...meta, regel: RG[0], m: null, old: '–', nu: desc(y), d: 0, txt: 1 });
+        else if (x && !y && b.rm) head.push({ key: k + ':del', ...meta, regel: RG[1], m: null, old: desc(x), nu: '–', d: 0, txt: 1 });
       });
       // instellingen (boekwaarde, termijn, vervanging): alleen als beide momentopnamen ze hebben (vanaf versie 5.4)
       if (a.sc && b.sc) Object.keys({ ...a.sc, ...b.sc }).forEach(key => {
@@ -599,7 +629,7 @@ window.APP = (() => {
         const fl = fvid ? B.data[s.ver].fleet[fvid] : [0, 11];
         M12.forEach(m => {
           if (m <= am || !fl || m < fl[0] || m > fl[1]) return;
-          if (meta.ov) ch.push({ path: [...meta.path, m], v: val[m] == null ? undefined : +val[m], unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => (x == null ? 'berekend' : F.n(x)) });
+          if (meta.ov) ch.push({ path: [...meta.path, m], v: val[m] == null ? (meta.kind === 'bal' ? null : undefined) : +val[m], unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => (x == null ? 'berekend' : F.n(x)) });
           else ch.push({ path: [...meta.path, m], v: +val[m] || 0, unit: s.unit, obj: meta.obj, regel: meta.regel, m, fmt: x => F.n(x, meta.r.dec || 0) });
         });
       });
@@ -611,7 +641,27 @@ window.APP = (() => {
           M12.forEach(m => { if (m > am && m >= fl[0] && m <= fl[1] && ov[K][m] != null && ov[K][m] !== '') ch.push({ path: ['v', v.id, 'ov', K, m], v: undefined, unit: s.unit, obj: v.naam, regel: VROW[K].l, m, fmt: x => (x == null ? 'berekend' : F.n(x)) }); });
         });
       });
+      // verkopen (Balans & kasstroom): die er toen wel waren en nu niet komen terug; die er toen niet waren verdwijnen (niet in de actuals)
+      if (s.unit === 'bal' && s.rm) {
+        const cur = D.sale || {};
+        Object.entries(rmS).filter(([k]) => k.startsWith('sale:')).forEach(([k, x]) => {
+          const id = k.slice(5);
+          if (cur[id] || +x.m <= am) return;
+          ch.push({ path: ['sale', id], v: { vid: x.vid, m: +x.m, opbr: +x.opbr || 0, kost: +x.kost || 0, afl: +x.afl || 0, src: x.src }, unit: 'bal', obj: (ves(x.vid) || {}).naam || x.vid, regel: 'Verkoop teruggezet', m: +x.m, van: '–', naar: saleDesc(x), fmt: String });
+        });
+        Object.entries(cur).forEach(([id, x]) => {
+          if (!x || rmS[`sale:${id}`] || +x.m <= am) return;
+          ch.push({ path: ['sale', id], v: undefined, unit: 'bal', obj: (ves(x.vid) || {}).naam || x.vid, regel: 'Verkoop verwijderd', m: +x.m, van: saleDesc(x), naar: '–', fmt: String });
+        });
+      }
       Object.entries(s.sc || {}).forEach(([key, v]) => { if (key.startsWith('dset:') && !USERS[S.role].admin) return; const c = scChange(s.ver, key, v, s.unit); if (c) ch.push(c); });
+      // de vlootperiode volgt de verkopen na herstel: einde op de vroegste verkoopmaand, zonder verkoop de vlootplanning
+      if (s.unit === 'bal') {
+        const fin = { sale: JSON.parse(JSON.stringify(D.sale || {})) };
+        ch.filter(c => c.path[0] === 'sale').forEach(c => setP(fin, c.path, c.v));
+        const vids = new Set([...Object.values(D.sale || {}), ...Object.values(fin.sale)].filter(Boolean).map(x => x.vid));
+        vids.forEach(vid => { const ms = Object.values(fin.sale).filter(x => x && x.vid === vid).map(x => +x.m); ch.push({ path: ['fleet', vid], v: B.fleetFor(s.ver, vid, ms.length ? Math.min(...ms) : null), quiet: 1 }); });
+      }
       const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b) || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) < 1e-9);
       const real = ch.filter(c => !same(getP(D, c.path), c.v)), n = real.filter(c => !c.quiet).length;
       if (!real.length) { toast(L('Deze momentopname is gelijk aan de huidige invoer', 'This snapshot equals the current input')); return 0; }
