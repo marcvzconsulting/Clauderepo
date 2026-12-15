@@ -98,11 +98,18 @@ const SECTIONS = {
       return out;
     });
   },
-  async verkoopVoorDokking(ev) {
+  // de verkoop komt via het scherm (Verkoop toevoegen, dus via APP.apply), niet door de data direct te wijzigen
+  async verkoopVoorDokking(ev, p) {
+    await p.evaluate(() => { location.hash = '#bal'; }); await p.waitForTimeout(300);
+    await p.click('#view [data-act="saleadd"]'); await p.waitForTimeout(150);
+    await p.selectOption('#dlgf select[name="v"]', '6203'); await p.selectOption('#dlgf select[name="m"]', '7');
+    await p.fill('#dlgf input[name="o"]', '9.000.000'); await p.fill('#dlgf input[name="k"]', '90.000');
+    await p.click('#dlgf button[value="ok"]'); await p.waitForTimeout(200);
     return ev(B => {
       const out = [], ok = (c, t) => out.push([!!c, t]);
-      B.data.FC.sale.s2 = { vid: '6203', m: 7, opbr: 9e6, kost: 90000, afl: 0, src: 'FC' };
-      B.data.FC.fleet['6203'] = B.fleetFor('FC', '6203', 7);
+      const s = Object.values(B.data.FC.sale).find(x => x && x.vid === '6203');
+      ok(s && s.m === 7 && s.opbr === 9e6 && s.kost === 90000 && s.afl === 0 && s.src === 'FC', `verkoop via het scherm vastgelegd (${JSON.stringify(s)})`);
+      ok(JSON.stringify(B.data.FC.fleet['6203']) === JSON.stringify(B.fleetFor('FC', '6203', 7)) && window.APP.ST.LOG[0].regel === 'Verkoop toegevoegd', 'vlooteinde aug en gelogd');
       ok(B.calcAfs('FC', '6203').nw.slice(8).every(x => !x) && B.calcAfs('FC', '6203').sch.slice(8).every(x => !x), 'Albatros verkocht in aug: geen afschrijving daarna');
       ok(B.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5), 'balans sluit');
       return out;
