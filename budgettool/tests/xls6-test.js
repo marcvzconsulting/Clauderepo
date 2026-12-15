@@ -338,7 +338,7 @@ const COL = m => String.fromCharCode(67 + m); // maand 0 = C
   await p.click('#xlexp');
   for (let i = 0; i < 200 && !fs.readdirSync(OUT).some(f => /^Budgettool export/.test(f)); i++) await p.waitForTimeout(50);
   const fExp = fs.readdirSync(OUT).find(f => /^Budgettool export/.test(f));
-  if (fExp) { const wb = await readWb(path.join(OUT, fExp)); T('export: alle datasets in één bestand', wb.worksheets.map(w => w.name).join() === "Info,W&V,Trading result,Vloot-KPI's,G&A,FTE,Dokkingen,Afschrijvingen,Kasstroom,Invoer,Toelichtingen,Logboek", wb.worksheets.map(w => w.name)); }
+  if (fExp) { const wb = await readWb(path.join(OUT, fExp)); T('export: alle datasets in één bestand', wb.worksheets.map(w => w.name).join() === "Info,W&V,Trading result,Vloot-KPI's,G&A,FTE,Dokkingen,Afschrijvingen,Balans per maand,Kasstroom per maand,Invoer,Toelichtingen,Logboek", wb.worksheets.map(w => w.name)); }
   else T('export: bestand gemaakt', false, await toast());
 
   T('geen consolefouten', !errs.length, errs.slice(0, 5));

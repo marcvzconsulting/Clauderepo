@@ -38,7 +38,7 @@ const ok = (cond, msg, extra = '') => { if (!cond) fails++; console.log(`${cond 
     ok(JSON.stringify(meta.units) === '["TNK","H10"]', 'deelnemende onderdelen TNK + H10');
     ok(await ev(() => APP.rUnits().map(u => u.id).join()) === 'TNK,H10', 'ronde-scherm volgt deelnemers');
     ok(await page.$$eval('main table tbody tr', r => r.length) >= 2, 'ronde-scherm toont onderdelen', (await page.textContent('h1')).trim());
-    ok(await ev(id => BT.data[id].v['6103'].HIRE[5] === BT.data.FC.v['6103'].HIRE[5] && BT.hasCash(id), V), 'cijfers en kas gekopieerd uit FC1');
+    ok(await ev(id => BT.data[id].v['6103'].HIRE[5] === BT.data.FC.v['6103'].HIRE[5] && BT.hasBal(id), V), 'cijfers gekopieerd uit FC1, met balans');
     ok(await ev(id => Math.abs(BT.pl(id).nr.reduce((a, b) => a + b, 0) - BT.pl('FC').nr.reduce((a, b) => a + b, 0)) < 1e-6, V), 'resultaat FC2 = FC1 direct na kopiëren');
     ok(await ev(id => APP.W('OSV', id).st === 'nvt' && APP.W('TNK', id).st === 'open', V), 'OSV doet niet mee, TNK open');
     ok(await ev(id => APP.ST.LOG.filter(e => e.ver === id).map(e => e.regel).join('|'), V).then(s => /Versie aangemaakt/.test(s) && /Ronde geopend/.test(s) && /Onderdelen in de ronde/.test(s)), 'logregels voor de nieuwe ronde');

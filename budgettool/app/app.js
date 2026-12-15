@@ -211,6 +211,7 @@ window.APP = (() => {
       if (!x || x.v !== 2) return;
       // balans (5.5): opslag zonder balans is van vóór 5.5; de overige activa van de seed bewaren voor hun balansregel en boekwaarde
       const old = {}, seedOa = {};
+      Object.values(x.data || {}).forEach(d => { if (d) delete d.cash; }); // de kasprognose per kwartaal van vóór 5.5 vervalt
       Object.keys(x.data || {}).forEach(id => { old[id] = !(x.data[id] || {}).bal; if (B.data[id]) seedOa[id] = JSON.parse(JSON.stringify(B.data[id].oa || {})); });
       (x.vers || []).forEach(m => {
         const v = B.ver(m.id);

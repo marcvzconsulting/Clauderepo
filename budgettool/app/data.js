@@ -170,10 +170,6 @@ window.BT = (() => {
   const OA = {
     BU: { 'oa-kant': oaR('Kantoor en inrichting', 'H10', 12000, { 3: 30000 }), 'oa-huur': oaR('Gebruiksrecht kantoorhuur', 'H10', 41000), 'oa-ict': oaR('ICT-hardware', 'S20', 16000, { 2: 25000, 8: 40000 }), 'oa-erp': oaR('Software planningssysteem', 'S20', 9000, { 5: 120000 }), 'oa-auto': oaR('Bedrijfsauto’s', 'C30', 4500), 'oa-p40': oaR('Kantoor Crew Services', 'P40', 2500, { 9: 15000 }) }
   };
-  const CASH = {
-    open: { BU: 18.0e6, FC: 17.4e6 }, min: 10e6, repay: 2.45e6,
-    nb: { BU: [5, 18.5e6], FC: [6, 18.5e6] }, loan: { BU: [5, 14e6], FC: [6, 14e6] }, sale: { BU: [11, 6.1e6], FC: [8, 5.5e6] }
-  };
 
   let seed2 = 314159;
   const rnd2 = () => (seed2 = (seed2 * 1664525 + 1013904223) % 4294967296) / 4294967296;
@@ -412,7 +408,6 @@ window.BT = (() => {
   const data = {};
   for (const ver of ['PY', 'BU', 'FC']) {
     const D = (data[ver] = { v: {}, ga: {}, top: genTop(ver), fleet: {}, dk: JSON.parse(JSON.stringify(DOCK[ver])), afs: {}, oa: JSON.parse(JSON.stringify(OA.BU)), meth: { v: {}, ga: {} } });
-    if (CASH.open[ver]) D.cash = { open: CASH.open[ver], nb: CASH.nb[ver].slice(), loan: CASH.loan[ver].slice(), sale: CASH.sale[ver].slice() };
     const drv = {};
     VES.forEach(v => { drv[v.id] = genV(ver, v); D.fleet[v.id] = fleetOf(ver, v); });
     D.fleet0 = JSON.parse(JSON.stringify(D.fleet)); D.sale = JSON.parse(JSON.stringify(SALE[ver] || {})); D.vbv = {};
@@ -701,27 +696,6 @@ window.BT = (() => {
     });
   });
 
-  // Kasprognose per kwartaal; null voor een versie zonder kasgegevens (Actual 2026)
-  const hasCash = id => !!(data[id] && data[id].cash);
-  function cash(ver) {
-    const P = hasCash(ver) ? data[ver].cash : null;
-    if (!P) return null;
-    const L = pl(ver), rows = [];
-    let bal = P.open;
-    for (let q = 0; q < 4; q++) {
-      const ms = [q * 3, q * 3 + 1, q * 3 + 2], hit = x => (x && ms.includes(x[0]) ? x[1] : 0);
-      const r = { begin: bal, ebitda: sum(L.ebitda, ms) };
-      r.dock = -docks(ver).reduce((s, d) => s + sum(d.c, ms), 0);
-      r.oa = -oas(ver).reduce((s, x) => s + sum(x.cap, ms), 0);
-      r.nb = -hit(P.nb); r.loan = hit(P.loan); r.sale = hit(P.sale);
-      r.int = sum(L.fe, ms) + sum(L.fi, ms); r.rep = -CASH.repay; r.tax = sum(L.tax, ms);
-      r.net = r.ebitda + r.dock + r.oa + r.nb + r.loan + r.sale + r.int + r.rep + r.tax;
-      bal += r.net; r.end = bal;
-      rows.push(r);
-    }
-    return rows;
-  }
-
   /* ---------- grootboek (Power BI) ---------- */
   // Het grootboek (Power BI-model) heeft de actuals per maand op W&V-regelniveau. De actuals in de ronde zijn op 8 april geladen;
   // daarna zijn er nog een paar boekingen bijgekomen (LATE). Tot de actuals opnieuw geladen zijn, wijken ronde en grootboek daar af.
@@ -807,7 +781,6 @@ window.BT = (() => {
     VES.forEach(v => { cp(D.v[v.id], A.v[v.id]); D.v[v.id].ov = D.v[v.id].ov || {}; cp(D.v[v.id].ov, (A.v[v.id] || {}).ov || {}); });
     CC.forEach(c => cp(D.ga[c.id], A.ga[c.id]));
     cp(D.top, A.top);
-    if (D.cash && A.cash) D.cash.open = A.cash.open; // beginstand kas is bekend uit de administratie
     // afschrijving, dokregels en overige activa: de actualmaanden komen uit de administratie; regels die daar wel en hier niet bestaan komen erbij
     D.afs = D.afs || {}; VES.forEach(v => { D.afs[v.id] = D.afs[v.id] || { sch: Z(), dok: Z() }; cp(D.afs[v.id], A.afs[v.id] || {}); });
     [['dk', ['d', 'c']], ['oa', ['cap', 'dep']]].forEach(([g, ks]) => {
@@ -866,7 +839,6 @@ window.BT = (() => {
     do { id = 'V' + NEXT++; } while (ver(id) || data[id]);
     const am = o.kind === 'fc' ? LAST : -1, D = clone(data[o.from]);
     D.meth = D.meth || { v: {}, ga: {} };
-    if (!D.cash) D.cash = clone(data[ACTSRC].cash);
     if (o.next) nextYear(D, o.from);
     data[id] = D;
     if (am >= 0) syncAct(id, am);
@@ -905,5 +877,5 @@ window.BT = (() => {
     return true;
   }
 
-  return { MND, DIM, LAST, M12, Z, sum, VERS, vn, ver, kind, amOf, isOpen, isFc, isBu, isAc, short, refOf, KINDN, STN, BIZ, VES, CC, ENT, ccOf, entOf, entCC, ccName, entName, DTYPE, dtype, dterm, docks, dockDays, dockOf, doneM, calcAfs, calcOa, oas, depTot, OPX, data, methOf, calcV, sumV, daysGap, balanceDays, SPECK, FYR, dockCost, TL, TLK, TIN, TOV, TSEC, TSECTOT, TSUB, CO_FEE, spanT, OPXT, calcCC, calcTop, pl, ICK, ICL, cash, hasCash, CASH, addVer, addPair, sid, restoreVer, delVer, ACTSRC, LEDGER, ledger, ledgerIn, reloadAct, GBK, sales, saleRes, vesBv, fleetFor };
+  return { MND, DIM, LAST, M12, Z, sum, VERS, vn, ver, kind, amOf, isOpen, isFc, isBu, isAc, short, refOf, KINDN, STN, BIZ, VES, CC, ENT, ccOf, entOf, entCC, ccName, entName, DTYPE, dtype, dterm, docks, dockDays, dockOf, doneM, calcAfs, calcOa, oas, depTot, OPX, data, methOf, calcV, sumV, daysGap, balanceDays, SPECK, FYR, dockCost, TL, TLK, TIN, TOV, TSEC, TSECTOT, TSUB, CO_FEE, spanT, OPXT, calcCC, calcTop, pl, ICK, ICL, addVer, addPair, sid, restoreVer, delVer, ACTSRC, LEDGER, ledger, ledgerIn, reloadAct, GBK, sales, saleRes, vesBv, fleetFor };
 })();

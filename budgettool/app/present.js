@@ -3,7 +3,7 @@
    Alle namen en cijfers zijn verzonnen. Eigen opslag: localStorage 'bt-deck-1'. */
 'use strict';
 (() => {
-  const A = window.APP, B = A.B, { LAST, sum, VES, CC, BIZ } = B;
+  const A = window.APP, B = A.B, { LAST, sum, VES, CC, BIZ, M12, MND } = B;
   const { S, ST, V, ACT, CHGH, H, raw, esc, F, $, $$, I, L, tr } = A;
 
   const CDN = 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js';
@@ -112,15 +112,26 @@
       return out.sort((a, b) => a.d - b.d);
     });
   }
+  // Liquiditeit per maand uit de balans (5.5): Free Cash excl. Contingency Reserve tegenover de minimale liquiditeit van de versie.
+  // Het laagste punt telt over de forecastmaanden (de actualmaanden liggen vast); een versie zonder maandbalans valt terug op FC1.
   function cashOf(c) {
     return memo('cash', () => {
-      const ok = v => B.hasCash(v);
-      const a = ok(c.ver) ? c.ver : 'FC', b = ok(c.cmp) && c.cmp !== a ? c.cmp : a === 'BU' ? 'FC' : 'BU';
-      const ra = B.cash(a), rb = B.cash(b), min = B.CASH.min;
-      const q = ra.reduce((m, r, i) => (r.end < ra[m].end ? i : m), 0);
-      return { a, b, ra, rb, min, q, low: ra[q].end, marg: ra[q].end - min, fell: a !== c.ver || b !== c.cmp };
+      const a = B.hasBal(c.ver) ? c.ver : 'FC', b = B.hasBal(c.cmp) && c.cmp !== a ? c.cmp : a === 'BU' ? 'FC' : 'BU', ba = B.bal(a), bb = B.bal(b), am = ba.am, min = ba.liq[0].min;
+      const fm = M12.filter(m => m > am), ms = fm.length ? fm : M12, q = ms.reduce((x, m) => (ba.liq[m].free < ba.liq[x].free ? m : x), ms[0]);
+      const rng = fm.length && am >= 0 ? `${MND[fm[0]]}–${MND[11]}` : L('hele jaar', 'full year');
+      return { a, b, ba, bb, am, min, q, rng, low: ba.liq[q].free, marg: ba.liq[q].free - min };
     });
   }
+  // Balans en kasstroom van de bekeken versie en de vergelijking; zonder eindbalans of maandbalans valt de dia terug op FC1
+  function balOf(c) {
+    return memo('bal', () => {
+      const a = B.balClose(c.ver) ? c.ver : 'FC', b = B.balClose(c.cmp) && c.cmp !== a ? c.cmp : a === 'BU' ? 'FC' : 'BU';
+      const ea = B.hasBal(a) ? B.bal(a).bs[11] : B.balClose(a), eb = B.hasBal(b) ? B.bal(b).bs[11] : B.balClose(b);
+      return { a, b, ea, eb, ya: (B.ver(a) || {}).jaar || 2027, yb: (B.ver(b) || {}).jaar || 2027 };
+    });
+  }
+  const QM = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11]];
+  const cfAgg = (bl, k, ms) => (k === 'opening' ? bl.cf[ms[0]].opening : k === 'closing' ? bl.cf[ms[ms.length - 1]].closing : sum(bl.cf.map(x => x[k]), ms));
   function tornado() {
     return memo('tor', () => {
       const sc = { ...SC0, ...(S.sc || {}) }, nrOf = s => sum(plOf('FC', s).nr);
@@ -179,19 +190,19 @@
       build(c) {
         const h = headline(c), k = kpis(c).list, fl = fleet(c), ca = cashOf(c), vr = variances(c), t = tornado();
         const top = fl.all.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 2);
-        const u = k[3], tce = k[4], noTxt = vr.filter(x => !x.t).length, open = openUnits(), td = t.dr[0], q = `Q${ca.q + 1}`;
+        const u = k[3], tce = k[4], noTxt = vr.filter(x => !x.t).length, open = openUnits(), td = t.dr[0], q = MND[ca.q];
         return {
           title: ca.marg >= 0
-            ? L(`Netto resultaat ${flat(h.tot) ? 'gelijk aan ' + c.cw : ob(h.tot) + ' ' + c.cw}, kas blijft boven het convenantminimum`, `Net result ${flat(h.tot) ? 'in line with ' + c.cw : ob(h.tot) + ' ' + c.cw}, cash stays above the covenant minimum`)
-            : L(`Netto resultaat ${flat(h.tot) ? 'gelijk aan ' + c.cw : ob(h.tot) + ' ' + c.cw}, kas zakt onder het convenantminimum`, `Net result ${flat(h.tot) ? 'in line with ' + c.cw : ob(h.tot) + ' ' + c.cw}, cash falls below the covenant minimum`),
+            ? L(`Netto resultaat ${flat(h.tot) ? 'gelijk aan ' + c.cw : ob(h.tot) + ' ' + c.cw}, vrije kas blijft boven het minimum`, `Net result ${flat(h.tot) ? 'in line with ' + c.cw : ob(h.tot) + ' ' + c.cw}, free cash stays above the minimum`)
+            : L(`Netto resultaat ${flat(h.tot) ? 'gelijk aan ' + c.cw : ob(h.tot) + ' ' + c.cw}, vrije kas zakt onder het minimum`, `Net result ${flat(h.tot) ? 'in line with ' + c.cw : ob(h.tot) + ' ' + c.cw}, free cash falls below the minimum`),
           sub: `${vt(c)} · ${c.pl}`,
           bullets: [
             L(`Netto resultaat ${F.m(k[0].a)} USD: ${obp(h.tot, c)}${h.why ? ', vooral door ' + h.why : ''}`, `Net result USD ${F.m(k[0].a)}: ${obp(h.tot, c)}${h.why ? ', mainly due to ' + h.why : ''}`),
             L(`Grootste afwijkingen in trading result: ${top.map(x => `${x.v.naam} ${F.dm(x.d)}`).join(and())}`, `Largest variances in trading result: ${top.map(x => `${x.v.naam} ${F.dm(x.d)}`).join(and())}`),
             L(`Utilization vloot ${F.p(u.a)} (${F.dpp(u.d)}); TCE per dag ${F.n(tce.a)} USD (${tce.dt})`, `Fleet utilization ${F.p(u.a)} (${F.dpp(u.d)}); TCE per day USD ${F.n(tce.a)} (${tce.dt})`),
             ca.marg >= 0
-              ? L(`Laagste kasstand ${F.m(ca.low)} USD in ${q} (${B.vn(ca.a)}), ${mAbs(ca.marg)} boven het convenantminimum`, `Lowest cash balance USD ${F.m(ca.low)} in ${q} (${B.vn(ca.a)}), ${mAbs(ca.marg)} above the covenant minimum`)
-              : L(`Kas zakt in ${q} tot ${F.m(ca.low)} USD (${B.vn(ca.a)}): ${mAbs(ca.marg)} onder het convenantminimum`, `Cash falls to USD ${F.m(ca.low)} in ${q} (${B.vn(ca.a)}): ${mAbs(ca.marg)} below the covenant minimum`),
+              ? L(`Laagste vrije kas ${F.m(ca.low)} USD in ${q} (${B.vn(ca.a)}), ${mAbs(ca.marg)} boven de minimale liquiditeit`, `Lowest free cash USD ${F.m(ca.low)} in ${q} (${B.vn(ca.a)}), ${mAbs(ca.marg)} above the minimum liquidity`)
+              : L(`Vrije kas zakt in ${q} tot ${F.m(ca.low)} USD (${B.vn(ca.a)}): ${mAbs(ca.marg)} onder de minimale liquiditeit`, `Free cash falls to USD ${F.m(ca.low)} in ${q} (${B.vn(ca.a)}): ${mAbs(ca.marg)} below the minimum liquidity`),
             L(`Open punten: ${plu(noTxt, 'materiële afwijking', 'materiële afwijkingen', 'material variance', 'material variances')} zonder toelichting, ${plu(open, 'onderdeel', 'onderdelen', 'unit', 'units')} nog niet goedgekeurd; grootste gevoeligheid: ${td.nm} (bandbreedte ${F.m(td.hi - td.lo)})`,
               `Open items: ${plu(noTxt, 'materiële afwijking', 'materiële afwijkingen', 'material variance', 'material variances')} without explanation, ${plu(open, 'onderdeel', 'onderdelen', 'unit', 'units')} not yet approved; biggest sensitivity: ${td.nm} (range ${F.m(td.hi - td.lo)})`)
           ]
@@ -270,23 +281,79 @@
       }
     },
     kas: {
-      n: ['Kasstroom', 'Cash flow'],
+      n: ['Liquiditeit', 'Liquidity'],
       build(c) {
-        const ca = cashOf(c), q = `Q${ca.q + 1}`, an = B.vn(ca.a), bn = B.vn(ca.b);
-        const items = [['nb', 'nieuwbouw', 'newbuild'], ['loan', 'lening', 'loan'], ['sale', 'verkoop schip', 'vessel sale']]
-          .map(([k, nl, en]) => { const i = ca.ra.findIndex(r => Math.abs(r[k]) > 1); return i < 0 ? '' : `${L(nl, en)} ${F.dm(ca.ra[i][k])} (Q${i + 1})`; }).filter(Boolean);
+        const ca = cashOf(c), an = B.vn(ca.a), bn = B.vn(ca.b), mn = MND[ca.q], ba = ca.ba, P = ba.parts.F, big = [];
+        // grote posten van het jaar: nieuwbouw, nieuwe leningen, dividend en verkoop van schepen
+        const add = (arr, sign, nl, en) => M12.forEach(m => { const v = sign * (+arr[m] || 0); if (Math.abs(v) >= 5e5) big.push({ v, t: `${L(nl, en)} ${F.dm(v)} (${MND[m]})` }); });
+        add(P.capex, -1, 'nieuwbouw en vlootinvesteringen', 'newbuilds and fleet investments'); add(P.loan, 1, 'nieuwe lening', 'new loan'); add(P.div, -1, 'dividend', 'dividend');
+        add(ba.cf.map(x => x.divest), 1, 'verkoop schepen', 'vessel sales');
+        const items = big.sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 3).map(x => x.t);
         const bl = [
-          L(`Eindstand Q4 ${F.m(ca.ra[3].end)} USD; ${bn}: ${F.m(ca.rb[3].end)} USD`, `Q4 closing balance USD ${F.m(ca.ra[3].end)}; ${bn}: USD ${F.m(ca.rb[3].end)}`),
-          L(`Convenantminimum ${F.m(ca.min)} USD; marge op het laagste punt ${F.dm(ca.marg)}`, `Covenant minimum USD ${F.m(ca.min)}; headroom at the lowest point ${F.dm(ca.marg)}`)
+          L(`Vrije kas eind december ${F.m(ba.liq[11].free)} USD; ${bn}: ${F.m(ca.bb.liq[11].free)} USD`, `Free cash at the end of December USD ${F.m(ba.liq[11].free)}; ${bn}: USD ${F.m(ca.bb.liq[11].free)}`),
+          L(`Minimale liquiditeit (convenant) ${F.m(ca.min)} USD; marge op het laagste punt (${mn}) ${F.dm(ca.marg)}`, `Minimum liquidity (covenant) USD ${F.m(ca.min)}; headroom at the lowest point (${mn}) ${F.dm(ca.marg)}`)
         ];
         if (items.length) bl.push(L(`Grote posten ${an}: ${items.join(', ')}`, `Major items ${an}: ${items.join(', ')}`));
-        if (ca.fell) bl.push(L('Kasstroom is alleen beschikbaar voor FC1 2027 en Budget 2027', 'Cash flow is only available for FC1 2027 and Budget 2027'));
+        if (ca.a !== c.ver) bl.push(L(`${c.vn} heeft geen balans per maand; de dia toont ${an}`, `${c.vn} has no monthly balance sheet; the slide shows ${an}`));
+        else if (ca.b !== c.cmp) bl.push(L(`${c.cn} heeft geen balans per maand; vergeleken met ${bn}`, `${c.cn} has no monthly balance sheet; compared with ${bn}`));
         return {
           title: ca.marg >= 0
-            ? L(`Kas blijft boven het convenant; laagste stand ${F.m(ca.low)} USD in ${q}`, `Cash stays above the covenant; lowest balance USD ${F.m(ca.low)} in ${q}`)
-            : L(`Kas zakt in ${q} ${mAbs(ca.marg)} onder het convenantminimum`, `Cash falls ${mAbs(ca.marg)} below the covenant minimum in ${q}`),
-          sub: L(`${an} en ${bn} · kasstand eind kwartaal · hele jaar · mln USD`, `${an} and ${bn} · cash at quarter end · full year · USD m`),
+            ? L(`Vrije kas blijft boven het minimum; laagste stand ${F.m(ca.low)} USD in ${mn}`, `Free cash stays above the minimum; lowest balance USD ${F.m(ca.low)} in ${mn}`)
+            : L(`Vrije kas zakt in ${mn} ${mAbs(ca.marg)} onder het minimum`, `Free cash falls ${mAbs(ca.marg)} below the minimum in ${mn}`),
+          sub: L(`Free Cash excl. Contingency Reserve per maand · ${an} en ${bn}${ca.am >= 0 ? ` · actual t/m ${MND[ca.am]}` : ''} · laagste punt ${ca.rng} · mln USD`, `Free Cash excl. Contingency Reserve by month · ${an} and ${bn}${ca.am >= 0 ? ` · actual to ${MND[ca.am]}` : ''} · lowest point ${ca.rng} · USD m`),
           bullets: bl, data: { ca }
+        };
+      }
+    },
+    balans: {
+      n: ['Balance Sheet', 'Balance Sheet'],
+      build(c) {
+        const { a, b, ea, eb, ya, yb } = balOf(c), an = B.vn(a), bn = B.vn(b), cw = b === c.cmp ? c.cw : bn, nd = x => x.mortgage - x.cash;
+        const R = B.BSL.filter(r => r.t !== 'g' && r.t !== 'chk'), dn = nd(ea) - nd(eb);
+        const big = R.filter(r => r.t === 'line').map(r => ({ r, d: ea[r.k] - eb[r.k] })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 2);
+        const sol = x => (x.tassets ? (x.teq / x.tassets) * 100 : 0), d0 = x => (Math.abs(x) < 5e4 ? '–' : dm1(x));
+        const bl = [
+          L(`Netto schuld (Mortgage loans − Cash at bank) ${F.m(nd(ea))} USD; ${bn}: ${F.m(nd(eb))} USD`, `Net debt (Mortgage loans − Cash at bank) USD ${F.m(nd(ea))}; ${bn}: USD ${F.m(nd(eb))}`),
+          L(`Solvabiliteit (Total equity ÷ TOTAL ASSETS) ${F.p(sol(ea))}; ${bn}: ${F.p(sol(eb))}`, `Solvency (Total equity ÷ TOTAL ASSETS) ${F.p(sol(ea))}; ${bn}: ${F.p(sol(eb))}`),
+          L(`Grootste verschillen: ${big.map(x => `${x.r.l} ${F.dm(x.d)}`).join(and())}`, `Largest differences: ${big.map(x => `${x.r.l} ${F.dm(x.d)}`).join(and())}`)
+        ];
+        if (a !== c.ver) bl.push(L(`${c.vn} heeft geen balans; de dia toont ${an}`, `${c.vn} has no balance sheet; the slide shows ${an}`));
+        else if (b !== c.cmp) bl.push(L(`${c.cn} heeft geen balans; vergeleken met ${bn}`, `${c.cn} has no balance sheet; compared with ${bn}`));
+        return {
+          title: flat(dn) ? L(`Netto schuld eind ${ya} ${F.m(nd(ea))} USD, gelijk aan ${cw}`, `Net debt at the end of ${ya} USD ${F.m(nd(ea))}, in line with ${cw}`)
+            : L(`Netto schuld eind ${ya} ${F.m(nd(ea))} USD, ${mAbs(dn)} ${dn < 0 ? 'lager' : 'hoger'} dan ${cw}`, `Net debt at the end of ${ya} USD ${F.m(nd(ea))}, ${mAbs(dn)} ${dn < 0 ? 'lower' : 'higher'} than ${cw}`),
+          sub: L(`Balance Sheet per 31-12-${ya} · ${an} t.o.v. ${bn} (31-12-${yb}) · mln USD`, `Balance Sheet at 31-12-${ya} · ${an} vs ${bn} (31-12-${yb}) · USD m`),
+          bullets: bl,
+          data: {
+            colW: [3.25, 1.25, 1.25, 1.15], pt: 9, rowH: 0.21,
+            head: [['', 'left'], [`${vcode(a)} ${ya}`, RA], [`${vcode(b)} ${yb}`, RA], ['Δ', RA]],
+            rows: R.map(r => ({ tot: r.big ? 2 : r.t === 'tot' ? 1 : 0, c: [[r.l, 'left'], [F.n(ea[r.k] / 1e6, 1), RA], [F.n(eb[r.k] / 1e6, 1), RA], [d0(ea[r.k] - eb[r.k]), RA]] }))
+          }
+        };
+      }
+    },
+    kasstroom: {
+      n: ['Cash flow', 'Cash flow'],
+      build(c) {
+        const ca = cashOf(c), { a, b, ba, bb } = ca, an = B.vn(a), bn = B.vn(b), cw = b === c.cmp ? c.cw : bn, y = (B.ver(a) || {}).jaar || 2027;
+        const Y = k => cfAgg(ba, k, M12), YB = k => cfAgg(bb, k, M12), ch = Y('closing') - Y('opening'), dcfo = Y('cfo') - YB('cfo');
+        const qn = QM.map(ms => cfAgg(ba, 'net', ms)), qLow = qn.indexOf(Math.min(...qn)), d0 = x => (Math.abs(x) < 5e4 ? '–' : dm1(x));
+        const bl = [
+          L(`Kasstroom uit operationele activiteiten ${F.m(Y('cfo'))} USD, ${flat(dcfo) ? 'gelijk aan ' + cw : mAbs(dcfo) + ' ' + (dcfo < 0 ? 'lager' : 'hoger') + ' dan ' + cw}`, `Cash flow from operating activities USD ${F.m(Y('cfo'))}, ${flat(dcfo) ? 'in line with ' + cw : mAbs(dcfo) + ' ' + (dcfo < 0 ? 'lower' : 'higher') + ' than ' + cw}`),
+          L(`Investeren ${F.m(Y('cfi'))} USD en financieren ${F.m(Y('cff'))} USD`, `Investing USD ${F.m(Y('cfi'))} and financing USD ${F.m(Y('cff'))}`),
+          L(`Krapste kwartaal: Q${qLow + 1}, netto kasstroom ${F.dm(qn[qLow])}`, `Tightest quarter: Q${qLow + 1}, net cash flow ${F.dm(qn[qLow])}`)
+        ];
+        if (a !== c.ver) bl.push(L(`${c.vn} heeft geen kasstroom per maand; de dia toont ${an}`, `${c.vn} has no monthly cash flow; the slide shows ${an}`));
+        else if (b !== c.cmp) bl.push(L(`${c.cn} heeft geen kasstroom per maand; vergeleken met ${bn}`, `${c.cn} has no monthly cash flow; compared with ${bn}`));
+        return {
+          title: L(`Kas ${ch < 0 ? 'daalt' : 'stijgt'} ${mAbs(ch)} naar ${F.m(Y('closing'))} USD eind ${y}; operationele kasstroom ${F.m(Y('cfo'))} USD`, `Cash ${ch < 0 ? 'falls' : 'rises'} ${mAbs(ch)} to USD ${F.m(Y('closing'))} at the end of ${y}; operating cash flow USD ${F.m(Y('cfo'))}`),
+          sub: L(`Cash flow statement per kwartaal en jaar · ${an} t.o.v. ${bn} · mln USD`, `Cash flow statement by quarter and year · ${an} vs ${bn} · USD m`),
+          bullets: bl,
+          data: {
+            colW: [3.95, 1.1, 1.1, 1.1, 1.1, 1.33, 1.33, 1.32], pt: 10, rowH: 0.225,
+            head: [['', 'left'], ['Q1', RA], ['Q2', RA], ['Q3', RA], ['Q4', RA], [`${vcode(a)} ${L('jaar', 'year')}`, RA], [`${vcode(b)} ${L('jaar', 'year')}`, RA], ['Δ', RA]],
+            rows: B.CFL.map(r => ({ tot: r.big ? 2 : r.t === 'tot' ? 1 : 0, c: [[r.l, 'left'], ...QM.map(ms => [F.n(cfAgg(ba, r.k, ms) / 1e6, 1), RA]), [F.n(Y(r.k) / 1e6, 1), RA], [F.n(YB(r.k) / 1e6, 1), RA], [d0(Y(r.k) - YB(r.k)), RA]] }))
+          }
         };
       }
     },
@@ -344,8 +411,8 @@
 
   const TPL = {
     maand: { n: ['Maandrapportage', 'Monthly report'], s: ['titel', 'samenvatting', 'kerncijfers', 'wv', 'brug', 'vloot', 'afwijkingen'] },
-    fc: { n: ['Forecastupdate directie', 'Forecast update for management'], s: ['titel', 'samenvatting', 'kerncijfers', 'brug', 'wv', 'kas', 'scenario', 'tekst'] },
-    rvc: { n: ['Kwartaal RvC', 'Quarterly supervisory board'], s: ['titel', 'samenvatting', 'kerncijfers', 'wv', 'vloot', 'kas', 'scenario', 'afwijkingen', 'tekst'] }
+    fc: { n: ['Forecastupdate directie', 'Forecast update for management'], s: ['titel', 'samenvatting', 'kerncijfers', 'brug', 'wv', 'kas', 'balans', 'kasstroom', 'scenario', 'tekst'] },
+    rvc: { n: ['Kwartaal RvC', 'Quarterly supervisory board'], s: ['titel', 'samenvatting', 'kerncijfers', 'wv', 'vloot', 'kas', 'balans', 'kasstroom', 'scenario', 'afwijkingen', 'tekst'] }
   };
   const tplName = k => L(...(TPL[k] || TPL.maand).n);
   const typeName = t => L(...T[t].n);
@@ -364,10 +431,21 @@
           if (!TPL[k] || !Array.isArray(x.decks[k])) { delete x.decks[k]; return; }
           x.decks[k] = x.decks[k].filter(s => s && T[s.type]).map(s => ({ id: String(s.id || uid()), type: s.type, on: s.on !== false, title: typeof s.title === 'string' ? s.title : null, bullets: Array.isArray(s.bullets) ? s.bullets.map(String) : null, v: TPL[s.v] ? s.v : k }));
         });
-        D = { v: 1, tpl: x.tpl, decks: x.decks, cur: Math.max(0, +x.cur || 0) };
+        D = { v: 1, tpl: x.tpl, decks: x.decks, cur: Math.max(0, +x.cur || 0), v55: x.v55 ? 1 : 0 };
       }
     } catch (e) { D = null; }
-    if (!D) D = { v: 1, tpl: 'maand', decks: {}, cur: 0 };
+    if (!D) D = { v: 1, tpl: 'maand', decks: {}, cur: 0, v55: 1 };
+    // 5.5: een opgeslagen deck Kwartaal RvC of Forecastupdate directie krijgt één keer de dia's Balance Sheet en Cash flow, direct na de liquiditeitsdia
+    if (!D.v55) {
+      ['rvc', 'fc'].forEach(k => {
+        const dk = D.decks[k], add = dk ? ['balans', 'kasstroom'].filter(t => !dk.some(s => s.type === t)) : [];
+        if (!add.length) return;
+        const i = dk.findIndex(s => s.type === 'kas'), at = i < 0 ? dk.length : i + 1;
+        dk.splice(at, 0, ...add.map(t => mk(t, k)));
+        if (k === D.tpl && D.cur >= at) D.cur += add.length;
+      });
+      D.v55 = 1; saveD();
+    }
     if (!D.decks[D.tpl]) D.decks[D.tpl] = newDeck(D.tpl);
   }
   function saveD() { clearTimeout(saveT); saveT = 0; try { localStorage.setItem(DKEY, JSON.stringify(D)); } catch (e) { /* geen opslag: alleen deze sessie */ } }
@@ -451,36 +529,35 @@
     return svgBox(b, label, o);
   }
   const CAL = { x: 0.09, y: 0.06, w: 0.89, h: 0.72 };
+  const freeM = bl => bl.liq.map(x => x.free / 1e6);
   function cashGeo(ca) {
-    const vals = ca.ra.concat(ca.rb).map(r => r.end / 1e6).concat(ca.min / 1e6), top = Math.max(...vals) * 1.15, mn = Math.min(0, ...vals);
-    const step = top > 40 ? 10 : 5;
+    const vals = freeM(ca.ba).concat(freeM(ca.bb), ca.min / 1e6), top = Math.max(...vals) * 1.15, mn = Math.min(0, ...vals);
+    const step = top - mn > 40 ? 10 : 5;
     return { mx: Math.ceil(top / step) * step, mn: mn < 0 ? Math.floor(mn / step) * step : 0, step };
   }
+  // Vrije kas per maand: bekeken versie donker, vergelijking grijs, minimale liquiditeit rood gestippeld; het laagste punt en december gelabeld
   function cashSVG(c, ca, b) {
     const W = b[2] * U, Hh = b[3] * U, g = cashGeo(ca), px = CAL.x * W, pw = CAL.w * W, py = CAL.y * Hh, ph = CAL.h * Hh;
-    const y = v => py + ((g.mx - v) / (g.mx - g.mn)) * ph, cw = pw / 4, gw = cw / 1.6, bw = gw / 2;
+    const y = v => py + ((g.mx - v) / (g.mx - g.mn)) * ph, cw = pw / 12, x = m => px + m * cw + cw / 2;
+    const pts = a => a.map((v, m) => `${x(m).toFixed(1)},${y(v).toFixed(1)}`).join(' '), fa = freeM(ca.ba), fb = freeM(ca.bb);
     let o = '';
     for (let v = g.mn; v <= g.mx + 1e-9; v += g.step) { o += lineS(px, y(v), px + pw, y(v), '#E7EAF0', 0, 0.8) + txt(px - pu(5), y(v), F.n(v, 0), 10, { a: 'end', base: 'middle', fill: hex(C.mut) }); }
-    const ser = [[ca.ra, vcol(ca.a, [11]), B.vn(ca.a)], [ca.rb, vcol(ca.b, [11]), B.vn(ca.b)]];
-    for (let q = 0; q < 4; q++) {
-      ser.forEach(([rows, col], si) => {
-        const v = rows[q].end / 1e6, x0 = px + q * cw + (cw - gw) / 2 + si * bw;
-        o += rect(x0, y(Math.max(0, v)), bw, Math.abs(y(v) - y(0)), hex(col), hex(C.navy));
-        o += txt(x0 + bw / 2, y(Math.max(0, v)) - pu(9) * 0.45, F.n(v, 1), 9);
-      });
-      o += txt(px + q * cw + cw / 2, py + ph + pu(11) * 1.3, `Q${q + 1}`, 11, { fill: hex(C.mut) });
-    }
+    M12.forEach(m => (o += txt(x(m), py + ph + pu(11) * 1.3, MND[m], 11, { fill: hex(C.mut) })));
     o += lineS(px, y(ca.min / 1e6), px + pw, y(ca.min / 1e6), hex(C.red), 1, 2);
-    o += lineS(px, y(0), px + pw, y(0), hex(C.ink), 0, 1.2);
-    const leg = ser.map(([, col, n]) => [n, col]).concat([[L('Convenantminimum', 'Covenant minimum'), C.red]]);
-    let lx = px + pw / 2 - (leg.length * W * 0.22) / 2;
-    leg.forEach(([t, col], i) => {
+    if (g.mn < 0) o += lineS(px, y(0), px + pw, y(0), hex(C.ink), 0, 1.2);
+    o += `<polyline points="${pts(fb)}" fill="none" stroke="${hex(C.py)}" stroke-width="2"/>`;
+    o += `<polyline points="${pts(fa)}" fill="none" stroke="${hex(C.navy)}" stroke-width="2.6"/>`;
+    fa.forEach((v, m) => (o += `<circle cx="${x(m).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.2" fill="${hex(m <= ca.am ? C.navy : C.white)}" stroke="${hex(C.navy)}" stroke-width="1.4"/>`));
+    [ca.q, 11].filter((m, i, a) => a.indexOf(m) === i).forEach(m => (o += txt(x(m), y(fa[m]) + (fa[m] < fb[m] ? pu(10) * 1.5 : -pu(10) * 0.8), F.n(fa[m], 1), 10, { b: m === ca.q })));
+    const leg = [[B.vn(ca.a), C.navy, 0], [B.vn(ca.b), C.py, 0], [L('Minimale liquiditeit', 'Minimum liquidity'), C.red, 1]];
+    let lx = px + pw / 2 - (leg.length * W * 0.24) / 2;
+    leg.forEach(([t, col, dash]) => {
       const ly = Hh - pu(10) * 1.4;
-      o += i === 2 ? lineS(lx, ly, lx + pu(14), ly, hex(col), 1, 2) : rect(lx, ly - pu(4.5), pu(9), pu(9), hex(col), hex(C.navy));
-      o += txt(lx + pu(18), ly, t, 10, { a: 'start', base: 'middle', fill: hex(C.mut) });
-      lx += W * 0.22;
+      o += lineS(lx, ly, lx + pu(16), ly, hex(col), dash, dash ? 2 : 2.4);
+      o += txt(lx + pu(20), ly, t, 10, { a: 'start', base: 'middle', fill: hex(C.mut) });
+      lx += W * 0.24;
     });
-    return svgBox(b, L('Kasstand per kwartaal met convenantminimum', 'Cash balance by quarter with covenant minimum'), o);
+    return svgBox(b, L('Vrije kas per maand met de minimale liquiditeit', 'Free cash by month with the minimum liquidity'), o);
   }
   const vlootItems = fl => fl.vs.map(x => ({ l: x.v.naam, a: [[x.d / 1000, x.rest ? C.py : x.d >= 0 ? C.blue : C.red, F.dk(x.d)]] })); // de rest samen in grijs
   const torItems = t => t.dr.map(d => ({ l: d.l, a: [[d.lo / 1e6, C.red, dm1(d.lo)], [d.hi / 1e6, C.blue, dm1(d.hi)]] }));
@@ -493,6 +570,8 @@
     brug: r => H`${wfSVG(r.data.st, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
     vloot: r => H`${hbarSVG(vlootItems(r.data.fl), BX.main, HBL, L('Afwijking trading result per schip', 'Trading result variance by vessel'))}${tblHTML(r.data.util, [8.55, 1.75, 4.28, 1.9])}${bulHTML(r.bullets, [8.55, 3.85, 4.28, 2.85], 14, 10, 1)}`,
     kas: (r, c) => H`${cashSVG(c, r.data.ca, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
+    balans: r => H`${tblHTML(r.data, BX.main)}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
+    kasstroom: r => H`${tblHTML(r.data, [0.5, 1.75, 12.33, 3.75])}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
     afwijkingen: r => H`${r.data.n ? tblHTML(r.data, [0.5, 1.75, 12.33, 3.75]) : H`<div class="ps-empty" style="${bxs([0.5, 1.75, 12.33, 3.75])};${fs(16)}">${L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.')}</div>`}${bulHTML(r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10)}`,
     scenario: r => H`${hbarSVG(torItems(r.data.t), BX.main, TOL, L('Tornado: effect per aanname op het netto resultaat', 'Tornado: effect of each assumption on net result'), [[L('Ongunstige kant', 'Unfavourable side'), C.red], [L('Gunstige kant', 'Favourable side'), C.blue]])}${bulHTML(r.bullets, BX.side, 15, 10, 1)}`,
     tekst: r => bulHTML(r.bullets, BX.full, 22, 12)
@@ -676,7 +755,9 @@
     wv: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
     brug: r => r.data.st.map(s => `${s.l}: ${s.type ? F.m(s.v) : F.dm(s.v)}`),
     vloot: r => r.data.fl.all.map(x => `${x.v.naam}: ${F.dk(x.d)}`),
-    kas: r => r.data.ca.ra.map((x, q) => `Q${q + 1}: ${F.m(x.end)} (${B.vn(r.data.ca.b)} ${F.m(r.data.ca.rb[q].end)})`),
+    kas: r => r.data.ca.ba.liq.map((x, m) => `${MND[m]}: ${F.m(x.free)} (${B.vn(r.data.ca.b)} ${F.m(r.data.ca.bb.liq[m].free)})`),
+    balans: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
+    kasstroom: r => r.data.rows.map(x => x.c.map(y => y[0]).join('\t')),
     afwijkingen: r => r.data.rows.map(x => x.c.map(y => y[0]).join(' · ')),
     scenario: r => r.data.t.dr.map(d => `${d.l}: ${F.dm(d.lo)} / ${F.dm(d.hi)}`)
   };
@@ -778,13 +859,15 @@
       pBul(sl, r.bullets, [8.55, 3.85, 4.28, 2.85], 14, 10, 1);
     },
     kas(p, sl, r) {
-      const b = BX.main, ca = r.data.ca, g = cashGeo(ca), Q = ['Q1', 'Q2', 'Q3', 'Q4'];
+      const b = BX.main, ca = r.data.ca, g = cashGeo(ca), lab = M12.map(m => MND[m]), r2 = a => a.map(v => +v.toFixed(2));
       sl.addChart([
-        { type: p.ChartType.bar, data: [{ name: B.vn(ca.a), labels: Q, values: ca.ra.map(x => +(x.end / 1e6).toFixed(2)) }, { name: B.vn(ca.b), labels: Q, values: ca.rb.map(x => +(x.end / 1e6).toFixed(2)) }], options: { chartColors: [vcol(ca.a, [11]), vcol(ca.b, [11])], barGrouping: 'clustered', barGapWidthPct: 60, dataBorder: { pt: 1, color: C.navy }, showValue: true, dataLabelPosition: 'outEnd', dataLabelFormatCode: '#,##0.0' } },
-        { type: p.ChartType.line, data: [{ name: L('Convenantminimum', 'Covenant minimum'), labels: Q, values: Q.map(() => ca.min / 1e6) }], options: { chartColors: [C.red], lineSize: 2, lineDash: 'dash', lineDataSymbol: 'none', showValue: false } }
-      ], { x: b[0], y: b[1], w: b[2], h: b[3], showLegend: true, legendPos: 'b', valAxisMinVal: g.mn, valAxisMaxVal: g.mx, valAxisMajorUnit: g.step, valAxisLabelFormatCode: '#,##0', valGridLine: { color: 'E7EAF0', size: 0.75 }, catAxisLabelFontSize: 11, layout: CAL, ...AX, altText: L('Kasstand per kwartaal met convenantminimum', 'Cash balance by quarter with covenant minimum') });
+        { type: p.ChartType.line, data: [{ name: B.vn(ca.a), labels: lab, values: r2(freeM(ca.ba)) }, { name: B.vn(ca.b), labels: lab, values: r2(freeM(ca.bb)) }], options: { chartColors: [C.navy, C.py], lineSize: 2, lineDataSymbol: 'circle', lineDataSymbolSize: 5, showValue: false } },
+        { type: p.ChartType.line, data: [{ name: L('Minimale liquiditeit', 'Minimum liquidity'), labels: lab, values: lab.map(() => ca.min / 1e6) }], options: { chartColors: [C.red], lineSize: 2, lineDash: 'dash', lineDataSymbol: 'none', showValue: false } }
+      ], { x: b[0], y: b[1], w: b[2], h: b[3], showLegend: true, legendPos: 'b', valAxisMinVal: g.mn, valAxisMaxVal: g.mx, valAxisMajorUnit: g.step, valAxisLabelFormatCode: '#,##0', valGridLine: { color: 'E7EAF0', size: 0.75 }, catAxisLabelFontSize: 11, layout: CAL, ...AX, altText: L('Vrije kas per maand met de minimale liquiditeit', 'Free cash by month with the minimum liquidity') });
       pBul(sl, r.bullets, BX.side, 15, 10, 1);
     },
+    balans(p, sl, r) { pTable(sl, r.data, BX.main); pBul(sl, r.bullets, BX.side, 15, 10, 1); },
+    kasstroom(p, sl, r) { pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]); pBul(sl, r.bullets, [0.5, 5.6, 12.33, 1.2], 13, 10); },
     afwijkingen(p, sl, r) {
       if (r.data.n) pTable(sl, r.data, [0.5, 1.75, 12.33, 3.75]);
       else sl.addText(L('Geen materiële afwijkingen in deze periode.', 'No material variances in this period.'), { x: 0.5, y: 1.75, w: 12.33, h: 1, fontFace: FONT, fontSize: 16, color: C.mut });
@@ -868,8 +951,8 @@
     A.help.add({
       presentatie: {
         t: ['Presentatie maken', 'Building a presentation'],
-        what: ['Een PowerPoint-presentatie die je samenstelt uit slides met cijfers uit de tool: samenvatting, kerncijfers, W&V, brug, vloot, kasstroom, afwijkingen met toelichting, scenario’s en vrije tekst. Er zijn drie sjablonen: Maandrapportage, Forecastupdate directie en Kwartaal RvC.', 'A PowerPoint presentation you assemble from slides with figures from the tool: summary, key figures, P&L, bridge, fleet, cash flow, variances with explanations, scenarios and free text. There are three templates: Monthly report, Forecast update for management and Quarterly supervisory board.'],
-        how: ['Elke slide rekent met de bekeken versie, de vergelijkingsversie en de periode uit de contextregel bovenaan. Titels en toelichting worden uit de cijfers gemaakt; pas je ze aan, dan blijft jouw tekst staan. Kasstroom bestaat alleen voor FC1 2027 en Budget 2027; scenario’s gelden voor FC1 2027 en gebruiken de instellingen van het scherm Scenario’s. De opbouw van het deck wordt in deze browser bewaard.', 'Each slide uses the viewed version, the comparison version and the period from the context bar at the top. Titles and commentary are created from the figures; once you edit them, your text is kept. Cash flow only exists for FC1 2027 and Budget 2027; scenarios apply to FC1 2027 and use the settings of the Scenarios screen. The deck layout is stored in this browser.'],
+        what: ['Een PowerPoint-presentatie die je samenstelt uit slides met cijfers uit de tool: samenvatting, kerncijfers, W&V, brug, vloot, liquiditeit, Balance Sheet, cash flow, afwijkingen met toelichting, scenario’s en vrije tekst. Er zijn drie sjablonen: Maandrapportage, Forecastupdate directie en Kwartaal RvC.', 'A PowerPoint presentation you assemble from slides with figures from the tool: summary, key figures, P&L, bridge, fleet, liquidity, Balance Sheet, cash flow, variances with explanations, scenarios and free text. There are three templates: Monthly report, Forecast update for management and Quarterly supervisory board.'],
+        how: ['Elke slide rekent met de bekeken versie, de vergelijkingsversie en de periode uit de contextregel bovenaan. Titels en toelichting worden uit de cijfers gemaakt; pas je ze aan, dan blijft jouw tekst staan. Liquiditeit, Balance Sheet en cash flow komen uit Balans & kasstroom: per maand voor elke forecast en elk budget, voor Actual 2026 alleen de eindbalans (de liquiditeits- en kasstroomdia tonen dan FC1 2027); scenario’s gelden voor FC1 2027 en gebruiken de instellingen van het scherm Scenario’s. De opbouw van het deck wordt in deze browser bewaard.', 'Each slide uses the viewed version, the comparison version and the period from the context bar at the top. Titles and commentary are created from the figures; once you edit them, your text is kept. Liquidity, Balance Sheet and cash flow come from Balance sheet & cash flow: by month for every forecast and budget, for Actual 2026 only the closing balance (the liquidity and cash flow slides then show FC1 2027); scenarios apply to FC1 2027 and use the settings of the Scenarios screen. The deck layout is stored in this browser.'],
         good: ['Eén boodschap per slide in de titel, hooguit zes punten toelichting en een toelichting bij elke materiële afwijking.', 'One message per slide in the title, no more than six points of commentary and an explanation for every material variance.'],
         terms: ['brug', 'materieel', 'convenant', 'scenario', 'tornado']
       },
