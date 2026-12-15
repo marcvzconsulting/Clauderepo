@@ -473,7 +473,7 @@
     render() {
       fresh();
       const cu = S.ver, cm = balCmp(cu), b = B.bal(cu), y = yr(cu);
-      const head = H`<div class="vh"><div><h1>${L('Balans & kasstroom', 'Balance sheet & cash flow')}</h1><p>${L(`Groep · ${B.vn(cu)} tegenover ${B.vn(cm)} · alleen lezen`, `Group · ${B.vn(cu)} against ${B.vn(cm)} · read-only`)}</p></div><div class="acts">${goBtn('bal', '', '', IN())}</div></div>`;
+      const head = H`<div class="vh"><div><h1>${L('Balans & kasstroom', 'Balance sheet & cash flow')}${A.info('r-kas')}</h1><p>${L(`Groep · ${B.vn(cu)} tegenover ${B.vn(cm)} · alleen lezen`, `Group · ${B.vn(cu)} against ${B.vn(cm)} · read-only`)}</p></div><div class="acts">${goBtn('bal', '', '', IN())}</div></div>`;
       if (!b) return H`<div class="rp">${head}
         <p class="uitleg">${L(`Voor ${B.vn(cu)} toont het prototype alleen de eindbalans per 31-12-${y}. De kasstroom en de maandbalansen van ${y} zitten niet in het prototype. Kies een forecast of budget voor het hele overzicht.`, `For ${B.vn(cu)} the prototype only shows the closing balance at 31-12-${y}. The cash flow and the monthly balance sheets of ${y} are not in the prototype. Choose a forecast or budget for the full overview.`)}</p>
         <section class="card"><h2>Balance Sheet</h2><p class="sub">${L(`Duizenden USD. De vergelijking is de beginbalans van ${B.vn(cm)} op dezelfde datum.`, `Thousands of USD. The comparison is the opening balance of ${B.vn(cm)} on the same date.`)}</p><div class="scroll">${A.balTable(cu, cm, 'bs', 'Y')}</div></section></div>`;

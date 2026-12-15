@@ -4,7 +4,7 @@ const fontroute = require('./lib/fontroute');
   const dir = require('./lib/paths').APP, out = require('./lib/paths').out('shots');
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx); await fontroute.segoe(ctx);
-  await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('x')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); sessionStorage.setItem('x', 1); } } catch (e) {} });
+  await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|x')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|x'; } } catch (e) {} });
   const page = await ctx.newPage();
   const errs = [], fail = [];
   const ok = (c, m) => { if (!c) fail.push(m); console.log((c ? 'ok   ' : 'FOUT ') + m); };

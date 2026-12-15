@@ -148,7 +148,7 @@ const SECTIONS = {
   for (const [name, fn] of Object.entries(SECTIONS)) {
     if (want.length && !want.includes(name)) continue;
     const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await fontroute(ctx);
-    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('t55s')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); sessionStorage.setItem('t55s', 1); } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
+    await ctx.addInitScript(() => { try { /* window.name overleeft herladen bij file://, sessionStorage niet altijd */ if (!String(window.name).includes('|t55s')) { localStorage.clear(); localStorage.setItem('bt-lang', 'nl'); window.name += '|t55s'; } localStorage.setItem('bt-tour', 'x'); } catch (e) {} });
     const p = await ctx.newPage(), errs = [], res = [];
     p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
     await p.goto(P.url('#bal')); await p.waitForTimeout(400);

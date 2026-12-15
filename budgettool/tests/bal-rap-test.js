@@ -25,7 +25,7 @@ const SECTIONS = {
     const { ev, ok } = t;
     await t.go('kas');
     const r = await ev(() => ({
-      h1: document.querySelector('#view h1').textContent.trim(),
+      h1: [...document.querySelector('#view h1').childNodes].filter(n => n.nodeName !== 'BUTTON').map(n => n.textContent).join('').trim(),
       nav: [...document.querySelectorAll('a[href="#kas"]')].map(a => a.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
       bs: document.querySelectorAll('#view table.balt[data-sheet="bs"] tbody tr').length,
       cf: document.querySelectorAll('#view table.balt[data-sheet="cf"] tbody tr').length,
@@ -51,7 +51,7 @@ const SECTIONS = {
     ok(y.cell === y.ex, `Cash at bank 31-12 ${y.cell} = ${y.ex}`);
     // Engels
     await ev(() => { const el = document.createElement('button'); el.dataset.act = 'lang'; el.dataset.v = 'en'; document.querySelector('#view').appendChild(el); el.click(); }); await t.p.waitForTimeout(300);
-    const en = await ev(() => ({ h1: document.querySelector('#view h1').textContent.trim(), nav: [...document.querySelectorAll('a[href="#kas"]')].map(a => a.textContent.trim()).join(' | ') }));
+    const en = await ev(() => ({ h1: [...document.querySelector('#view h1').childNodes].filter(n => n.nodeName !== 'BUTTON').map(n => n.textContent).join('').trim(), nav: [...document.querySelectorAll('a[href="#kas"]')].map(a => a.textContent.trim()).join(' | ') }));
     ok(en.h1 === 'Balance sheet & cash flow' && /Balance sheet & cash flow/.test(en.nav), 'Engels: ' + en.h1 + ' · ' + en.nav);
   },
   // Actual 2026 bekeken: alleen de eindbalans per 31-12-2026
@@ -139,6 +139,29 @@ const SECTIONS = {
     await ev(() => { APP.S.cmp = 'PY'; APP.render(true); });
     const py = await ev(() => { const k = [...document.querySelectorAll('#view .kpi')].find(x => /Netto schuld eind jaar/.test(x.querySelector('h3').textContent)); return k && k.querySelector('.d').textContent; });
     ok(py && !/undefined|NaN/.test(py), 'tegenover Actual 2026: ' + py);
+  },
+  // hulp: elke i-knop van Balans & kasstroom opent zijn uitleg, en de begrippen van 5.5 staan in de begrippenlijst
+  async hulp(t) {
+    const { ev, ok } = t;
+    const keys = async () => ev(() => [...document.querySelectorAll('#view button.info')].map(b => b.dataset.k));
+    const opens = async k => {
+      await t.click(`#view button.info[data-k="${k}"]`);
+      const h = await ev(() => { const x = document.querySelector('#hpop:not([hidden]) h2'); return x ? x.textContent.trim() : ''; });
+      await t.p.keyboard.press('Escape'); await t.p.waitForTimeout(100);
+      return h;
+    };
+    const want = { bal: ['in.bal', 'bal-kas', 'bal-nd', 'bal-low', 'bal-sale', 'bal-liq', 'bal-up', 'bal-bs', 'bal-cf'], kas: ['r-kas', 'bal-kas', 'bal-liq', 'bal-bs', 'bal-cf'], start: ['st.nd'] };
+    for (const [r, ks] of Object.entries(want)) {
+      await t.go(r);
+      const have = await keys(), miss = ks.filter(k => !have.includes(k));
+      ok(!miss.length, `#${r}: i-knoppen ${ks.length - miss.length}/${ks.length}${miss.length ? ' (ontbreekt: ' + miss.join(', ') + ')' : ''}`);
+      for (const k of ks.filter(k => have.includes(k))) { const h = await opens(k); ok(h.length > 3, `#${r} ${k}: ${h}`); }
+    }
+    await t.go('begrippen');
+    const txt = await ev(() => document.querySelector('#view').textContent);
+    const terms = ['Werkkapitaal', 'Vrije kas', 'Contingency reserve', 'Minimale liquiditeit', 'Netto schuld', 'Boekresultaat verkoop', 'Toewijzing van Fleet', 'Niet verklaard kasverschil'];
+    const mt = terms.filter(x => !txt.includes(x));
+    ok(!mt.length, `begrippen 5.5: ${terms.length - mt.length}/${terms.length}${mt.length ? ' (ontbreekt: ' + mt.join(', ') + ')' : ''}`);
   }
 };
 

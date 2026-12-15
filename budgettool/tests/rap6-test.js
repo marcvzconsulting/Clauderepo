@@ -188,7 +188,7 @@ async function sweep(p, label, sel = '#view td[data-act="rcx"]', max = 140) {
   ok(await p.evaluate(() => !document.querySelector('#g-opexdagen').hidden && /gevonden/.test(document.querySelector('#gcount').textContent)), 'zoeken op "opex days" vindt het begrip');
   await go(p, 'release');
   const rl = await p.evaluate(() => ({ h1: document.querySelector('#view h1').textContent.trim(), v: [...new Set([...document.querySelectorAll('table.relt td .note')].map(x => x.textContent.trim()))].slice(0, 3), first: document.querySelector('table.relt tbody tr td.wat').textContent }));
-  ok(rl.h1 === 'Versie 5.4 van 20 april 2027: 1 wijziging, getest en gecontroleerd' && rl.v.join() === 'versie 5.4,versie 5.3,versie 5.2', `release notes: ${rl.h1} (${rl.v.join(', ')})`);
+  ok(rl.h1 === 'Versie 5.5 van 21 april 2027: 1 wijziging, getest en gecontroleerd' && rl.v.join() === 'versie 5.5,versie 5.4,versie 5.3', `release notes: ${rl.h1} (${rl.v.join(', ')})`);
   ok(p.errs.length === 0, 'geen fouten in de console (NL)' + (p.errs.length ? ': ' + p.errs.slice(0, 3).join(' | ') : ''));
 
   /* 6. Engels: termen letterlijk, geen oude termen in koppen */
@@ -209,7 +209,7 @@ async function sweep(p, label, sel = '#view td[data-act="rcx"]', max = 140) {
   const epl = await e.$$eval('#view table.plt tbody th', t => t.map(x => x.textContent.trim()).slice(0, 20).join(' | '));
   ok(/Net revenue excl\. IC fees/.test(epl) && /Charter hire/.test(epl) && !/C&O fee \(internal\)/.test(epl) && /Trading result excl\. fees/.test(epl), 'EN W&V-regels letterlijk, geconsolideerd: ' + epl.slice(0, 120));
   await go(e, 'release');
-  ok((await e.textContent('#view h1')).trim() === 'Version 5.4 of 20 April 2027: 1 change, tested and checked', 'EN release notes: ' + (await e.textContent('#view h1')).trim());
+  ok((await e.textContent('#view h1')).trim() === 'Version 5.5 of 21 April 2027: 1 change, tested and checked', 'EN release notes: ' + (await e.textContent('#view h1')).trim());
   // NL koppen ook zonder oude termen
   const headsNl = {};
   for (const r of ['pl', 'kpi', 'schip', 'afwijking', 'scenario', 'trend', 'fte', 'verkenner']) {

@@ -2,7 +2,7 @@
 
 Klikbaar prototype van een budget-, forecast- en rapportagetool voor een **fictieve** rederij, in het Nederlands en Engels. Alle schepen, mensen, entiteiten en cijfers zijn verzonnen; het scherm toont dat met de chip "Fictieve cijfers". Dit prototype staat los van de Helder CFO Cockpit in de rest van deze repository.
 
-Versie in deze map: **5.4**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
+Versie in deze map: **5.5**. Dezelfde bestanden draaien als artifact op claude.ai (privé voor de eigenaar).
 
 ## Openen
 
@@ -20,10 +20,12 @@ De scripts laden in deze volgorde (zie `index.html`):
 | Bestand | Inhoud |
 |---|---|
 | `i18n.js` | Taal (NL/EN), vertalingen, maandnamen |
-| `data.js` | Rekenkern en fictieve data: versies, schepen, kostenplaatsen, dokkingen, afschrijvingen, W&V, kasstroom (`window.BT`) |
+| `data.js` | Rekenkern en fictieve data: versies, schepen, kostenplaatsen, dokkingen, afschrijvingen, verkoop van schepen, W&V (`window.BT`) |
+| `balans.js` | Balans en kasstroom per maand voor de groep: beginbalans, werkkapitaal, liquiditeit, Balance Sheet en cash flow statement (op `window.BT`) |
 | `app.js` | Schil, navigatie, opslag, rechten, invoerschermen, momentopnamen en verschillen (`window.APP`) |
+| `balans-ui.js` | Invoerscherm Balans & kasstroom: verkoop van schepen, invoerraster, liquiditeit, uitgangspunten, controles |
 | `help.js` | Begrippenlijst, uitleg per scherm, release notes |
-| `rapport.js` | Rapporten en analyses (W&V, vloot-KPI's, kasstroom, afwijkingen, verkenner, scenario's, trend) |
+| `rapport.js` | Rapporten en analyses (W&V, vloot-KPI's, balans en kasstroom, afwijkingen, verkenner, scenario's, trend) |
 | `proces.js` | Ronde & goedkeuring, proces & checklist, checks, status & verschillen, logboek, beheer |
 | `excel.js` | Excel-sjablonen per onderdeel (download en upload) en de Excel-export |
 | `present.js` | Presentaties en PowerPoint-export |
@@ -48,6 +50,7 @@ cd budgettool/tests
 npm install          # lokale kopieën van de CDN-bibliotheken; Playwright zelf moet al geïnstalleerd zijn
 bash run.sh          # alle tests, per test de laatste regels
 node v6-smoke.js     # één test
+node bal-engine-test.js   # balans en kasstroom: ook bal-ui-test, bal-snap-test, bal-rap-test en bal-xls-pres-test
 R=bal,kas node shot.js   # screenshots op 400/720/1100/1440, licht (NL) en donker (EN), in tests/out/shots
 ```
 
