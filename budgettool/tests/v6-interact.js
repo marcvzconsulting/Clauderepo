@@ -112,7 +112,7 @@ const fontroute = require('./lib/fontroute');
   await page.evaluate(() => { APP.I.set('nl'); APP.render(); }); await page.waitForTimeout(200);
   ok((await page.textContent('#view .gt')).includes('Calendar days') && (await page.textContent('#view .gt')).includes('Charter hire'), 'Nederlands: templatenamen blijven Engels');
   // opslag
-  await page.reload(); await page.waitForTimeout(400);
+  await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
   ok(await page.evaluate(() => APP.B.data.FC.v['6417'].UNEMP[7]) === 0, 'opgeslagen na herladen');
   console.log('fouten:', errs.length ? errs.join('\n') : 'geen', '| mislukt:', fail.length);
   await browser.close();

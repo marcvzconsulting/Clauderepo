@@ -72,7 +72,7 @@ const fontroute = require('./lib/fontroute');
   await page.waitForTimeout(100);
   console.log('scenario nr voor/na:', before, '->', await page.textContent('#scout .kpi .v'), '| output', await page.textContent('#out-rate'));
   // 10. opslag na herladen
-  await page.reload(); await page.waitForTimeout(200);
+  await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(200); // eerst laten bezinken (zie v6-interact)
   console.log('na herladen TNK:', await page.evaluate(() => APP.W('TNK', 'FC').st), '| log', await page.evaluate(() => APP.ST.LOG.length));
   // 11. dok verschuiven
   await page.goto('file://' + dir + '/index.html#dokken'); await page.waitForTimeout(150);

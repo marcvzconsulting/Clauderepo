@@ -107,7 +107,7 @@ const SECTIONS = {
     c = await ck();
     ok(!c.info.length, 'na herladen geen kasverschil: ' + c.info.join(' ; '));
     // Engels
-    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.reload(); await t.p.waitForTimeout(400);
+    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
     c = await ck();
     ok(c.warn.some(x => /^Working capital proposal not reviewed: December empty for Trade receivables and Trade payables$/.test(x)), 'Engels: ' + c.warn.join(' ; '));
     await ev(() => { localStorage.setItem('bt-lang', 'nl'); });
@@ -137,7 +137,7 @@ const SECTIONS = {
   async opslag54(t) {
     const { ev, ok } = t;
     await ev(() => APP.save()); await ev(() => { const x = JSON.parse(localStorage.getItem('bt-proto-3')); x.SNAP = x.SNAP.filter(s => s.unit !== 'bal'); localStorage.setItem('bt-proto-3', JSON.stringify(x)); });
-    await t.p.reload(); await t.p.waitForTimeout(400);
+    await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
     ok(await ev(() => { const s = APP.snap.list('bal', 'FC'); return s.length === 1 && s[0].kind === 'start' && s[0].sc['bal:min'] === 10e6; }), 'startmomentopname aangemaakt bij het laden');
   }
 };

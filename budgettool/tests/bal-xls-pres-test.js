@@ -152,7 +152,7 @@ const SECTIONS = {
   async opgeslagen(t) {
     const { ev, ok, p } = t;
     await ev(d => { localStorage.setItem('bt-deck-1', JSON.stringify(d)); }, { v: 1, tpl: 'rvc', decks: { rvc: oldDeck('rvc', OLDRVC), fc: oldDeck('fc', OLDFC).filter(s => s.type !== 'kas'), maand: oldDeck('maand', ['titel', 'wv']) }, cur: 0 });
-    await p.reload(); await p.waitForTimeout(400);
+    await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
     await t.go('presentatie');
     const d1 = await ev(() => JSON.parse(localStorage.getItem('bt-deck-1')));
     const ty = k => d1.decks[k].map(s => s.type);
@@ -162,7 +162,7 @@ const SECTIONS = {
     ok(ty('maand').join() === 'titel,wv', 'maand ongewijzigd');
     // daarna weggehaald: blijft weg
     await ev(() => { const d = JSON.parse(localStorage.getItem('bt-deck-1')); d.decks.rvc = d.decks.rvc.filter(s => s.type !== 'balans'); localStorage.setItem('bt-deck-1', JSON.stringify(d)); });
-    await p.reload(); await p.waitForTimeout(400);
+    await p.waitForTimeout(500); await p.reload(); await p.waitForTimeout(400); // eerst laten bezinken: direct herladen na een schrijfactie verliest in een Playwright-context soms de opslag
     await t.go('presentatie');
     ok(await ev(() => !JSON.parse(localStorage.getItem('bt-deck-1')).decks.rvc.some(s => s.type === 'balans')), 'weggehaalde dia komt niet terug');
   },

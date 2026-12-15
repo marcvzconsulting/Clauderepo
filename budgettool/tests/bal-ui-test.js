@@ -96,7 +96,7 @@ const SECTIONS = {
     ok(await ev(() => /eindbalans/i.test(document.querySelector('#view').textContent) && !!document.querySelector('#view [data-bx="bs:cash:y"]') && !document.querySelector('#view input.c')), 'Actual 2026: alleen de eindbalans');
     await ev(() => { APP.S.ver = 'BU'; APP.S.cmp = 'FC'; APP.render(); });
     ok(await ev(() => !document.querySelector('#view input.c') && !!document.querySelector('#view [data-bx="cf:net:y"]')), 'Budget (definitief): alleen lezen, wel overzichten');
-    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.reload(); await t.p.waitForTimeout(400);
+    await ev(() => { localStorage.setItem('bt-lang', 'en'); }); await t.p.waitForTimeout(500); await t.p.reload(); await t.p.waitForTimeout(400);
     ok(await ev(() => /Balance sheet & cash flow/.test(document.querySelector('#view h1').textContent) && /Cash at bank/.test(document.querySelector('#view').textContent)), 'Engels: Balance sheet & cash flow, regelnamen Engels');
   },
   // Afschrijvingen & activa: kaart wordt link, keuze balansregel, stoptekst bij verkoop
