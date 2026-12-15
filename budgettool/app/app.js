@@ -208,6 +208,9 @@ window.APP = (() => {
     try {
       const x = migrate(JSON.parse(localStorage.getItem(KEY) || 'null'));
       if (!x || x.v !== 2) return;
+      // balans (5.5): opslag zonder balans is van vóór 5.5; de overige activa van de seed bewaren voor hun balansregel en boekwaarde
+      const old = {}, seedOa = {};
+      Object.keys(x.data || {}).forEach(id => { old[id] = !(x.data[id] || {}).bal; if (B.data[id]) seedOa[id] = JSON.parse(JSON.stringify(B.data[id].oa || {})); });
       (x.vers || []).forEach(m => {
         const v = B.ver(m.id);
         if (v) { if (v.seed) Object.assign(v, { st: m.st, deadline: m.deadline, units: m.units || null }); }
@@ -220,6 +223,7 @@ window.APP = (() => {
       if (Array.isArray(x.SCN)) ST.SCN = x.SCN;
       if (Array.isArray(x.SNAP)) ST.SNAP = x.SNAP;
       if (x.sync) { B.LEDGER.synced = true; if (x.actT) B.LEDGER.act = x.actT; }
+      B.VERS.forEach(v => { if (x.data && x.data[v.id]) B.balMigrate(v.id, { old: old[v.id], seedOa: seedOa[v.id], synced: B.LEDGER.synced }); });
       if (USERS[x.role]) S.role = x.role;
       S.uitleg = x.uitleg !== false;
       if (B.ver(x.ver)) S.ver = x.ver;

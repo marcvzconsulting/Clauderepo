@@ -32,6 +32,89 @@ const SECTIONS = {
       ok(JSON.stringify(B.fleetFor('FC', '6202', null)) === '[0,11]', 'zonder verkoop: vlootperiode uit de vlootplanning');
       return out;
     }, base);
+  },
+  async motor(ev) {
+    return ev(B => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      ['FC', 'BU'].forEach(v => {
+        const b = B.bal(v);
+        const mx = Math.max(...b.bs.map(x => Math.abs(x.chk)));
+        ok(mx < 0.5, `${v}: balans sluit elke maand (max verschil ${mx.toFixed(2)})`);
+        ok(b.bs.every((x, m) => Math.abs(x.cash - b.cf[m].closing) < 0.5), `${v}: kas uit kasstroom = kas op balans`);
+        ok(b.cf.every((x, m) => Math.abs(x.opening - (m ? b.bs[m - 1].cash : b.open.cash)) < 0.5), `${v}: beginkas = vorige eindkas`);
+        ok(Math.abs(b.alloc.d) < 1, `${v}: toewijzing Fleet sluit (${b.alloc.d})`);
+        ok(b.open.fleet > 190e6 && b.open.fleet < 230e6 && b.open.mortgage >= 115e6 && b.open.mortgage <= 120e6, `${v}: orde van grootte Fleet ${(b.open.fleet / 1e6).toFixed(1)} mln, Mortgage ${(b.open.mortgage / 1e6).toFixed(1)} mln`);
+        ok(b.open.intang > 0.2e6 && b.open.intang < 0.4e6 && b.open.othtang > 3e6 && b.open.othtang < 4e6 && Math.abs(b.open.chk) < 0.5, `${v}: overige activa en sluitende beginbalans`);
+        const q = b.cf.reduce((s, c) => s + c.net + c.fx, 0);
+        ok(Math.abs(b.open.cash + q - b.bs[11].cash) < 0.5, `${v}: som kasstroom jaar = mutatie kas`);
+      });
+      ok(B.bal('FC').open.cash === 17.4e6 && B.bal('BU').open.cash === 18e6, 'kas begin 17,4 en 18,0 mln');
+      const w = B.bal('FC').wc.trrec, p = B.wcProposal('FC', 'trrec'), L = B.pl('FC');
+      ok(Math.abs(p.v - w.base / (L.net[0] + L.net[1] + L.net[2]) * (L.net[9] + L.net[10] + L.net[11])) < 0.5, 'voorstel Trade receivables = verhouding × netto-omzet okt–dec');
+      ok(Math.abs(w.v[11] - p.v) < 0.5 && Math.abs(w.v[5] - (w.v[2] + (p.v - w.v[2]) * 3 / 9)) < 0.5 && !w.fix[5] && w.fix[2], 'werkkapitaal lineair van maart naar het voorstel in december');
+      const pb = B.wcProposal('BU', 'trpay'), Ly = B.pl('PY');
+      ok(Math.abs(pb.v - B.bal('BU').open.trpay / (Ly.net[9] + Ly.net[10] + Ly.net[11]) * (B.pl('BU').net[9] + B.pl('BU').net[10] + B.pl('BU').net[11])) < 0.5, 'Budget: voorstel op basis van beginbalans en Actual 2026 okt–dec');
+      ok(B.wcProposal('FC', 'stock').v === B.bal('FC').wc.stock.base, 'andere regels: voorstel = laatst bekende stand');
+      ok(B.bal('PY') === null && B.balClose('PY').cash === 17.4e6 && !B.hasBal('PY'), 'Actual 2026: alleen eindbalans');
+      const s = B.bal('FC'), m8 = s.cf[8];
+      ok(Math.abs(m8.divest - (5500000 - 55000)) < 0.5 && Math.abs(m8.debt - (-2450000 - 3000000)) < 0.5, 'verkoop Kluut: opbrengst min kosten, aflossing bij verkoop');
+      ok(Math.abs(s.cf[6].inv + 18.5e6 + B.docks('FC').reduce((t, r) => t + (+r.c[6] || 0), 0) + B.oas('FC').reduce((t, x) => t + (+x.cap[6] || 0), 0)) < 0.5 && s.cf[6].debt === 14e6, 'juli: vlootinvestering, lening Zeemeeuw');
+      ok(Math.abs(s.cf[8].other - (L.fi[8] + L.fe[8] + L.tax[8] + L.oi[8] - 160000)) < 0.5, 'Other: boekresultaat is geen kas');
+      ok(s.liq.every(x => Math.abs(x.free - (x.cash - 2e6)) < 0.5 && Math.abs(x.freeInc - (x.free - 3e6)) < 0.5 && x.min === 10e6), 'liquiditeit: vrije kas en minimum');
+      ok(Math.abs(B.balClose('FC').cash - s.bs[11].cash) < 0.5, 'eindbalans = december');
+      const why = B.balWhy('FC', 'bs', 'fleet', 8), wsum = why.slice(1).reduce((t, x) => t + x.v, why[0].v);
+      ok(why.length >= 4 && Math.abs(wsum - s.bs[8].fleet) < 0.5 && why.some(x => /Kluut/.test(x.l)), 'celopbouw Fleet sep telt op en noemt Kluut');
+      return out;
+    });
+  },
+  async actuals(ev) {
+    return ev(B => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      const u = B.bal('FC').unexpl;
+      ok(u[2] === -3100 && !u[0] && !u[1] && u.slice(3).every(x => x == null), `kasverschil alleen in maart vóór herladen (${u.slice(0, 3).join(', ')})`);
+      B.reloadAct();
+      const b = B.bal('FC');
+      ok(b.unexpl.slice(0, 3).every(x => !x), `na herladen geen kasverschil (${b.unexpl.slice(0, 3).join(', ')})`);
+      ok(b.bs.every(x => Math.abs(x.chk) < 0.5), 'balans sluit na herladen');
+      ok(B.data.FC.bal.wc.trpay[2] > 0 && B.data.FC.bal.wc.trrec[2] > 0, 'tegenboekingen in de werkkapitaalstanden');
+      return out;
+    });
+  },
+  async nieuweVersies(ev) {
+    return ev(B => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      const f2 = B.addVer({ naam: 'FC2 2027', kind: 'fc', from: 'BU' });
+      ok(JSON.stringify(B.bal(f2.id).open) === JSON.stringify(B.bal('FC').open), 'FC2 uit Budget: actual beginbalans');
+      const u2 = B.bal(f2.id).unexpl;
+      ok(!u2[0] && !u2[1] && u2[2] === B.bal('FC').unexpl[2] && Math.abs(B.bal(f2.id).alloc.d) < 1, `FC2 uit Budget: kasverschil alleen de herwaardering in maart, net als FC1 (${u2.slice(0, 3).join(', ')}); toewijzing sluit`);
+      const [f3, b28] = B.addPair({ naam: 'FC3 2027', budgetNaam: 'Budget 2028', from: 'FC' });
+      const c3 = B.balClose(f3.id), o28 = B.bal(b28.id).open;
+      ok(['cash', 'fleet', 'mortgage', 'equity', 'trrec'].every(k => Math.abs(o28[k] - c3[k]) < 1), 'Budget 2028 begint met de eindbalans van FC3');
+      ok(Math.abs(B.bal(b28.id).alloc.d) < 1, `Budget 2028: toewijzing Fleet sluit (${B.bal(b28.id).alloc.d})`);
+      ok(!Object.keys(B.data[b28.id].sale).length && B.data[b28.id].bal.capex.every(x => !x) && B.data[b28.id].bal.wc.trrec.every(x => x == null) && B.data[b28.id].bal.repay.some(Boolean), 'Budget 2028: verkopen en investeringen leeg, aflossingen door');
+      [f2.id, f3.id, b28.id].forEach(id => ok(B.bal(id).bs.every(x => Math.abs(x.chk) < 0.5), `${B.vn(id)} sluit`));
+      return out;
+    });
+  },
+  async verkoopVoorDokking(ev) {
+    return ev(B => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      B.data.FC.sale.s2 = { vid: '6203', m: 7, opbr: 9e6, kost: 90000, afl: 0, src: 'FC' };
+      B.data.FC.fleet['6203'] = B.fleetFor('FC', '6203', 7);
+      ok(B.calcAfs('FC', '6203').nw.slice(8).every(x => !x) && B.calcAfs('FC', '6203').sch.slice(8).every(x => !x), 'Albatros verkocht in aug: geen afschrijving daarna');
+      ok(B.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5), 'balans sluit');
+      return out;
+    });
+  },
+  async migratie54(ev) {
+    return ev((B, base) => {
+      const out = [], ok = (c, t) => out.push([!!c, t]);
+      const nr = B.pl('FC').nr;
+      ok(nr.every((x, m) => m === 4 || Math.abs(x - base.FC.pre.nr[m]) < 0.5) && nr[4] > base.FC.pre.nr[4], '5.4-opslag: netto resultaat gelijk behalve de gewijzigde hire in mei');
+      ok(B.data.FC.top.oi[8] === 0 && B.sales('FC')[0].res === 160000, '5.4-opslag: boekwinst Kluut telt niet dubbel');
+      ok(B.hasBal('FC') && B.bal('FC').bs.every(x => Math.abs(x.chk) < 0.5) && B.data.FC.oa['oa-erp'].cls === 'intang', '5.4-opslag: balans aanwezig en sluitend');
+      return out;
+    }, base);
   }
 };
 

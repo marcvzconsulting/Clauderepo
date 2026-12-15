@@ -778,11 +778,17 @@ window.BT = (() => {
   // Actuals opnieuw laden uit het grootboek: nagekomen boekingen naar de bron, daarna alle open forecasts bijwerken
   function reloadAct() {
     if (LEDGER.synced) return 0;
-    const D = data[ACTSRC];
+    const D = data[ACTSRC], W = D.bal && D.bal.wc, am = amOf(ACTSRC);
     LATE.forEach(e => {
       const [p, d] = lateIn(e, ACTSRC), last = p[p.length - 1];
+      const e0 = W && e.k !== 'fx' ? pl(ACTSRC).ebitda[e.m] : null;
       const arr = p.slice(0, -1).reduce((a, k) => (a[k] == null ? (a[k] = Z()) : a[k]), D);
       arr[last] = (arr[last] || 0) + d;
+      // balans (5.5): de tegenboeking van een nagekomen boeking staat open in de actualmaanden vanaf de boekingsmaand. Opbrengsten op
+      // Trade receivables, kosten op Trade payables, precies het EBITDA-effect (dus inclusief commissie). De koersherwaardering zit op de kas.
+      if (e0 == null) return;
+      const dE = pl(ACTSRC).ebitda[e.m] - e0, k = e.k === 'othr' ? 'trrec' : 'trpay', sg = e.k === 'othr' ? 1 : -1;
+      for (let m = e.m; m <= am; m++) W[k][m] = (+W[k][m] || 0) + sg * dE;
     });
     VERS.filter(v => v.kind === 'fc' && v.id !== ACTSRC && v.am >= 0 && data[v.id] && v.st === 'open').forEach(v => syncAct(v.id, v.am));
     LEDGER.synced = true;
@@ -809,17 +815,26 @@ window.BT = (() => {
       Object.entries(A[g] || {}).forEach(([id, r]) => { if (!r) return; if (!D[g][id]) { D[g][id] = clone(r); ks.forEach(k => { for (let m = am + 1; m < 12; m++) D[g][id][k][m] = 0; }); } else cp(D[g][id], r); });
       Object.entries(D[g]).forEach(([id, r]) => { if (r && !(A[g] || {})[id]) ks.forEach(k => { for (let m = 0; m <= am; m++) r[k][m] = 0; }); });
     });
-    // regels die als bedrag gepland worden: het bedrag in de actualmaanden is de uitkomst van de administratie
+    // regels die als bedrag gepland worden: het bedrag in de actualmaanden is de uitkomst van de administratie. Plant de bron als bedrag
+    // en deze versie met een tarief (salaris per FTE, sociale lasten in %), dan krijgt deze versie het tarief dat dat bedrag precies oplevert.
     CC.forEach(cc => {
-      const mt = methOf(id, 'ga', cc.id);
-      if (!Object.keys(mt).length) return;
-      const c = calcCC(ACTSRC, cc.id);
-      Object.keys(mt).forEach(k => { if (!D.ga[cc.id][k]) D.ga[cc.id][k] = Z(); for (let m = 0; m <= am; m++) D.ga[cc.id][k][m] = c[k][m]; });
+      const mt = methOf(id, 'ga', cc.id), ms = methOf(ACTSRC, 'ga', cc.id);
+      if (!Object.keys(mt).length && !Object.keys(ms).length) return;
+      const c = calcCC(ACTSRC, cc.id), g = D.ga[cc.id];
+      [['sal', 'cpf'], ['soc', 'socp']].forEach(([a, r]) => {
+        if (mt[a] !== 'amt' && ms[a] !== 'amt') return;
+        const k = mt[a] === 'amt' ? a : r;
+        if (!g[k]) g[k] = Z();
+        for (let m = 0; m <= am; m++) g[k][m] = c[k][m];
+      });
     });
+    // balans (5.5, balans.js): beginbalans, boekwaarden 1 januari, invoer en standen in de actualmaanden, kas volgens de administratie
+    if (window.BT && window.BT.balSync) window.BT.balSync(D, A, am);
   }
   // Budget voor volgend jaar uit een versie van dit jaar: schepen die eind december in de vloot zijn varen het hele jaar,
-  // verkochte schepen vallen weg; dokkingen worden opnieuw gepland (leeg), de kasbeginstand blijft een aanname.
-  function nextYear(D) {
+  // verkochte schepen vallen weg; dokkingen worden opnieuw gepland (leeg). src = de bronversie: de beginbalans is haar
+  // berekende eindbalans (balans.js, balNext), de boekwaarden van de overige activa rollen mee (oaNext).
+  function nextYear(D, src) {
     VES.forEach(v => {
       const f = D.fleet[v.id], inN = f && f[1] === 11, a = afsOf(D, v.id, -1);
       const dkC = Object.values(D.dk || {}).filter(r => r && r.vid === v.id).reduce((t, r) => t + sum(r.c), 0);
@@ -830,6 +845,8 @@ window.BT = (() => {
       D.afs[v.id] = inN ? { sch: Array(12).fill(r100(a.sch[11] || 0)), dok: Array(12).fill(r100((a.dok[11] || 0) + a.nw[11])), ...(a.bv || dkC ? { bv: Math.max(0, bv) } : {}) } : { sch: Z(), dok: Z() };
     });
     D.dk = {}; D.sale = {}; D.fleet0 = clone(D.fleet);
+    const X = window.BT || {};
+    if (X.oaNext) X.oaNext(D);
     Object.values(D.oa || {}).forEach(r => { if (r) { r.dep = Array(12).fill(r.dep[11] || 0); r.cap = Z(); } });
     // schepen die het hele jaar varen: lege maanden krijgen de invoer van december; daarna sluiten de dagen weer (geen dokkingen gepland)
     VES.forEach(v => {
@@ -840,6 +857,7 @@ window.BT = (() => {
       M12.forEach(m => (i.EMPF[m] = Math.max(0, DIM[m] - rest(m))));
       i.ov = {};
     });
+    if (src && X.balNext) X.balNext(D, src);
     return D;
   }
   // o: { naam, kind: 'fc' | 'bu', from, start, deadline, units, jaar, next (budget volgend jaar), pair, lead, ref }
@@ -849,7 +867,7 @@ window.BT = (() => {
     const am = o.kind === 'fc' ? LAST : -1, D = clone(data[o.from]);
     D.meth = D.meth || { v: {}, ga: {} };
     if (!D.cash) D.cash = clone(data[ACTSRC].cash);
-    if (o.next) nextYear(D);
+    if (o.next) nextYear(D, o.from);
     data[id] = D;
     if (am >= 0) syncAct(id, am);
     const v = deco({ id, naam: o.naam, kort: o.naam.replace(/\s*\d{4}$/, '') || o.naam, kind: o.kind, jaar: o.jaar || 2027, am, from: o.from, st: 'open', start: o.start, deadline: o.deadline, units: o.units || null, seed: 0, pair: o.pair || null, lead: !!o.lead, ref: o.ref || null });
